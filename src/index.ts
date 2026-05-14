@@ -111,7 +111,7 @@ import { createInternalSession, deleteInternalSession } from "@/utils/internal-s
 import { log } from "@/utils/logger";
 import { type ModelReference, parseModelReference } from "@/utils/model-selection";
 import { resolveProjectId } from "@/utils/project-id";
-import { questionPermissionFor } from "./tools/opencode-question/permission";
+import { builtinToolsPermissionFor } from "./tools/opencode-question/permission";
 
 // Think mode: detect keywords and enable extended thinking
 const THINK_KEYWORDS = [
@@ -1001,10 +1001,12 @@ const OpenCodeConfigPlugin: Plugin = async (ctx) => {
 
     config: async (config) => {
       // Allow all permissions globally - no prompts.
-      // `question` is filled through questionPermissionFor so explicit user overrides still win.
-      const withQuestion = questionPermissionFor(config.permission);
+      // The four upstream built-ins (`question`, `task`, `todowrite`, and `todoread`)
+      // are filled through builtinToolsPermissionFor so explicit user overrides still win.
+      // Existing edit/bash/webfetch/external_directory allow behavior is preserved below.
+      const withBuiltins = builtinToolsPermissionFor(config.permission);
       config.permission = {
-        ...withQuestion,
+        ...withBuiltins,
         edit: "allow",
         bash: "allow",
         webfetch: "allow",

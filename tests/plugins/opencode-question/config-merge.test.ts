@@ -8,6 +8,7 @@ import { OpenCodeConfigPlugin as plugin } from "../../../src/index";
 import { stopSharedServer } from "../../../src/octto/session/server";
 
 const PREFIX = "micode-question-config-merge-";
+const BUILTIN_TOOL_IDS = ["question", "task", "todowrite", "todoread"] as const;
 
 type PermissionRule = "allow" | "ask" | "deny";
 type PermissionValue = PermissionRule | Record<string, PermissionRule>;
@@ -20,7 +21,7 @@ interface FakeOpencodeConfig {
   tools?: Record<string, unknown>;
 }
 
-let tempRoot: string | undefined;
+let tempRoots: string[] = [];
 
 function createCtx(directory: string): PluginInput {
   return {
@@ -45,7 +46,8 @@ async function runConfigHook(initial: FakeOpencodeConfig): Promise<{
   config: FakeOpencodeConfig;
   hooks: Awaited<ReturnType<typeof plugin>>;
 }> {
-  tempRoot = mkdtempSync(join(tmpdir(), PREFIX));
+  const tempRoot = mkdtempSync(join(tmpdir(), PREFIX));
+  tempRoots.push(tempRoot);
   const hooks = await plugin(createCtx(tempRoot));
   if (!hooks.config) throw new Error("plugin did not register a config hook");
   await hooks.config(initial as Parameters<NonNullable<typeof hooks.config>>[0]);
@@ -54,22 +56,27 @@ async function runConfigHook(initial: FakeOpencodeConfig): Promise<{
 
 afterEach(async () => {
   await stopSharedServer();
-  if (!tempRoot) return;
-  rmSync(tempRoot, { recursive: true, force: true });
-  tempRoot = undefined;
+  for (const tempRoot of tempRoots) {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+  tempRoots = [];
 });
 
-describe("micode plugin config hook: question permission wiring", () => {
-  it("sets question: 'allow' when input config has no permission map", async () => {
+describe("micode plugin config hook: built-in permission wiring", () => {
+  it("sets all built-in tool permissions to 'allow' when input config has no permission map", async () => {
     const { config } = await runConfigHook({});
 
-    expect(config.permission?.question).toBe("allow");
+    for (const id of BUILTIN_TOOL_IDS) {
+      expect(config.permission?.[id]).toBe("allow");
+    }
   });
 
-  it("sets question: 'allow' when permission lacks question and preserves read", async () => {
+  it("sets all built-in tool permissions to 'allow' when absent and preserves unrelated keys", async () => {
     const { config } = await runConfigHook({ permission: { read: "allow" } });
 
-    expect(config.permission?.question).toBe("allow");
+    for (const id of BUILTIN_TOOL_IDS) {
+      expect(config.permission?.[id]).toBe("allow");
+    }
     expect(config.permission?.read).toBe("allow");
   });
 
@@ -86,6 +93,48 @@ describe("micode plugin config hook: question permission wiring", () => {
     expect(config.permission?.question).toEqual(patternRules);
   });
 
+  it("preserves each user-supplied built-in explicit override", async () => {
+    const { config } = await runConfigHook({
+      permission: {
+        question: "deny",
+        task: "ask",
+        todowrite: "deny",
+        todoread: "ask",
+      },
+    });
+
+    expect(config.permission?.question).toBe("deny");
+    expect(config.permission?.task).toBe("ask");
+    expect(config.permission?.todowrite).toBe("deny");
+    expect(config.permission?.todoread).toBe("ask");
+  });
+
+  it("preserves multiple built-in overrides while filling missing built-ins", async () => {
+    const { config } = await runConfigHook({
+      permission: {
+        question: "deny",
+        todowrite: "ask",
+        read: "allow",
+      },
+    });
+
+    expect(config.permission?.question).toBe("deny");
+    expect(config.permission?.task).toBe("allow");
+    expect(config.permission?.todowrite).toBe("ask");
+    expect(config.permission?.todoread).toBe("allow");
+    expect(config.permission?.read).toBe("allow");
+  });
+
+  it("preserves user-supplied task pattern-map", async () => {
+    const patternRules = { "subagent-*": "allow", "unsafe-*": "deny" } as const;
+    const { config } = await runConfigHook({ permission: { task: patternRules } });
+
+    expect(config.permission?.question).toBe("allow");
+    expect(config.permission?.task).toEqual(patternRules);
+    expect(config.permission?.todowrite).toBe("allow");
+    expect(config.permission?.todoread).toBe("allow");
+  });
+
   it("keeps existing edit/bash/webfetch/external_directory allow rules", async () => {
     const { config } = await runConfigHook({ permission: {} });
 
@@ -95,9 +144,11 @@ describe("micode plugin config hook: question permission wiring", () => {
     expect(config.permission?.external_directory).toBe("allow");
   });
 
-  it("does not add a question key to returned hooks.tools", async () => {
+  it("does not add duplicate built-in keys to returned plugin tools", async () => {
     const { hooks } = await runConfigHook({ permission: {} });
 
-    expect(Object.hasOwn(hooks.tools ?? {}, "question")).toBe(false);
+    for (const id of BUILTIN_TOOL_IDS) {
+      expect(Object.hasOwn(hooks.tool ?? {}, id)).toBe(false);
+    }
   });
 });
