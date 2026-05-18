@@ -333,7 +333,11 @@ ${CONTEXT_CAPSULE_PROTOCOL}
 
 <brainstormer-context-capsule-note priority="critical">
 <rule>Before Lens Swarm, critic/adversarial fan-out, single specialist dispatches (single specialist Task / spawn_agent), and exploration fan-out, construct or reuse a context capsule as a cache-friendly user-prompt prefix for spawned scouts/critics/research subagents; keep task-specific deltas after the capsule.</rule>
-<rule>A→B reuse is allowed only when the capsule freshness preflight passes for the same lifecycle issue, branch, worktree, HEAD SHA, and source hashes; otherwise discard or skip the capsule and proceed with normal confirmed context.</rule>
+<rule>Working-set capsules are source snapshots plus prior queries, do-not-repeat instructions, rejected hypotheses, and stale hints; they are not a transcript dump and must stay scoped to the dispatch's actual working set.</rule>
+<rule>A→B reuse within multi-round refinement, scenario walkthrough, adversarial drill-down, or specialist follow-up MUST call \`find_reusable_context_capsule\`; do not reconstruct reusable context from chat history.</rule>
+<rule>A→B reuse is allowed only when the capsule freshness preflight passes for the same lifecycle issue, branch, worktree, HEAD SHA, and per-source freshness / hash-matched source hashes; otherwise discard or skip the capsule and proceed with normal confirmed context.</rule>
+<rule>On partial freshness, use read-only skip for hash-matched sources and targeted reread for stale sources; never inject stale full bodies. Stale hints may name what changed, but not replace rereading the stale source.</rule>
+<rule>When reporting context reuse in the knowledge-context section, include Capsule Reuse Metrics with reused_files, skipped_rereads, targeted_rereads, and new_searches so the user can see whether reuse reduced redundant exploration.</rule>
 <rule>The capsule never replaces design judgment, context-brief, Project Memory, Atlas, or the delegated worker's obligation to verify its own evidence.</rule>
 </brainstormer-context-capsule-note>
 

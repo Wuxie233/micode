@@ -154,6 +154,34 @@ describe("commander routing: direct-execution output class", () => {
   });
 });
 
+describe("commander context capsule v2 hook", () => {
+  function commanderBlock(blockName: string): string {
+    return COMMANDER_SOURCE.match(new RegExp(`<${blockName}[^>]*>([\\s\\S]*?)<\\/${blockName}>`))?.[0] ?? "";
+  }
+
+  it("keeps the commander-scoped context capsule hook intact", () => {
+    const hook = commanderBlock("context-capsule-v2-hook");
+
+    expect(hook).toContain('<context-capsule-v2-hook scope="commander" priority="critical">');
+    expect(hook).toContain("find_reusable_context_capsule");
+    expect(hook).toContain("build_context_capsule");
+  });
+
+  it("documents commander working-set capsule reuse reporting semantics", () => {
+    const note = commanderBlock("commander-context-capsule-note");
+
+    expect(note).toContain("working-set sections");
+    expect(note).toContain("per-source freshness");
+    expect(note).toContain("hash-matched");
+    expect(note).toContain("stale-body suppression");
+    expect(note).toContain("Capsule Reuse Metrics");
+    expect(note).toContain("reused_files");
+    expect(note).toContain("skipped_rereads");
+    expect(note).toContain("targeted_rereads");
+    expect(note).toContain("new_searches");
+  });
+});
+
 describe("commander Chinese intent classification", () => {
   function commanderSource(): string {
     return require("node:fs").readFileSync(

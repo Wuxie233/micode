@@ -107,11 +107,15 @@ function extractPromptCallables(source: string): PromptCallableReference[] {
     const lineStart = stripped.lastIndexOf("\n", index) + 1;
     const lineEndIndex = stripped.indexOf("\n", index);
     const lineEnd = lineEndIndex === -1 ? stripped.length : lineEndIndex;
+    const linePrefix = stripped.slice(lineStart, index);
     const before = stripped.slice(Math.max(lineStart, index - 120), index);
     const after = stripped.slice(index + match[0].length, Math.min(lineEnd, index + match[0].length + 80));
     const context = `${before}${match[0]}${after}`;
+    const previousBacktick = linePrefix.lastIndexOf("`");
+    const sincePreviousBacktick = previousBacktick === -1 ? before : linePrefix.slice(previousBacktick + 1);
 
     if (!hasImperativeContext(before)) continue;
+    if (previousBacktick !== -1 && !hasImperativeContext(sincePreviousBacktick)) continue;
     if (!looksLikeCallableIdentifier(match[1], context)) continue;
 
     references.push({ name: match[1], line: lineNumberAt(stripped, index), context: lineContextAt(stripped, index) });
@@ -154,6 +158,13 @@ describe("prompt tool contract", () => {
         context: "Before dispatch, call `findReusableContextCapsule`.",
       },
     ]);
+
+    expect(
+      extractPromptCallables(
+        "Call `find_reusable_context_capsule` with `lifecycle_issue`, `topic_hint`, and `since` inputs.",
+      ).map((reference) => reference.name),
+      "tool argument names are not callable references",
+    ).toEqual(["find_reusable_context_capsule"]);
   });
 
   it("flags imperative callables that are neither registered plugin tools nor explicit allowlist entries", async () => {
@@ -179,5 +190,20 @@ describe("prompt tool contract", () => {
     expect(
       violations.map((reference) => `${reference.file}:${reference.line} ${reference.name} — ${reference.context}`),
     ).toEqual([]);
+  });
+
+  describe("context capsule prompt references", () => {
+    const agentFiles = ["brainstormer.ts", "commander.ts", "octto.ts"] as const;
+
+    for (const fileName of agentFiles) {
+      it(`${fileName} references the registered context capsule tools exactly`, () => {
+        const source = readFileSync(join(AGENTS_DIR, fileName), "utf8");
+
+        expect(source).toContain("find_reusable_context_capsule");
+        expect(source).toContain("build_context_capsule");
+        expect(source).not.toContain("findReusableContextCapsule");
+        expect(source).not.toContain("buildContextCapsule");
+      });
+    }
   });
 });

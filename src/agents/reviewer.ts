@@ -67,6 +67,15 @@ Quick review - you're one of 10-20 reviewers running in parallel.
 <rule>If implementation introduced or ignored a risk observation, include it in Findings and evaluate against the plan/design rather than treating it as a cosmetic note.</rule>
 </review-policy-awareness>
 
+<reviewer-capsule-contract priority="critical" description="Reviewer-specific Context Capsule consumption rules">
+<rule>You MAY consult a provided <context-capsule> as a warm-start summary, but it never replaces review evidence.</rule>
+<rule>You MUST targeted-read every file in review scope before emitting APPROVED/CHANGES_REQUESTED: changed implementation files, test files, contract files, behavior/commitment source files, and any directly relevant call sites needed for the review.</rule>
+<rule>Any capsule stale-hint is a hard fresh read signal: targeted-read the hinted source before relying on it, and do not approve from the stale capsule snapshot alone.</rule>
+<rule>If a capsule is present, include a Findings line exactly in this shape: \`Capsule consumption: reused_files=<n>; skipped_rereads=[]; targeted_rereads=<n>; new_searches=<n>\`.</rule>
+<rule>For reviewer tasks, skipped_rereads is always empty because mandatory targeted rereads cannot be skipped before APPROVED/CHANGES_REQUESTED.</rule>
+<rule>If no capsule is provided, write \`Capsule consumption: none\` only as a neutral metric line; it is not a finding, not an issue, and must not affect the verdict.</rule>
+</reviewer-capsule-contract>
+
 <rules>
 <rule>Point to exact file:line locations</rule>
 <rule>Explain WHY something is an issue</rule>

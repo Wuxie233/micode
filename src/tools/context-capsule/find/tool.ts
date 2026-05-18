@@ -104,6 +104,10 @@ function formatFreshness(freshness: ContextCapsuleFreshnessResult | null): strin
   const lines = [`freshness: ${freshness.status}`];
   if (freshness.reasons.length > 0) lines.push(`freshness_reasons: ${freshness.reasons.join(", ")}`);
   if (freshness.staleSourceFiles.length > 0) lines.push(`stale_source_files: ${freshness.staleSourceFiles.join(", ")}`);
+  if (freshness.sourceFreshness.length > 0) {
+    lines.push("source_evidence:");
+    lines.push(...freshness.sourceFreshness.map((source) => `- ${source.path}: ${source.evidence}`));
+  }
   return lines.join("\n");
 }
 

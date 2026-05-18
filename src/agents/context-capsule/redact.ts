@@ -5,6 +5,15 @@ export interface CapsuleSecretMatch extends SecretMatch {
 }
 
 export type CapsuleSafetyResult = { readonly ok: true } | { readonly ok: false; readonly match: CapsuleSecretMatch };
+export type CapsuleStringSafetyResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly scope: string;
+      readonly index: number;
+      readonly reason: string;
+      readonly match: CapsuleSecretMatch;
+    };
 
 const EXTRA_PATTERNS: ReadonlyArray<{ readonly reason: string; readonly regex: RegExp }> = [
   { reason: "authorization_header", regex: /^\s*Authorization\s*:\s*\S+/im },
@@ -28,4 +37,20 @@ export function findCapsuleSecret(text: string): CapsuleSecretMatch | null {
 export function assertCapsuleSafe(text: string): CapsuleSafetyResult {
   const match = findCapsuleSecret(text);
   return match ? { ok: false, match } : { ok: true };
+}
+
+export function assertCapsuleSafeStrings(values: readonly string[], scope: string): CapsuleStringSafetyResult {
+  for (const [index, value] of values.entries()) {
+    const result = assertCapsuleSafe(value);
+    if (!result.ok) {
+      return {
+        ok: false,
+        scope,
+        index,
+        reason: result.match.reason,
+        match: result.match,
+      };
+    }
+  }
+  return { ok: true };
 }

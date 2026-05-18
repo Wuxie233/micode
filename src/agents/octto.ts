@@ -213,11 +213,14 @@ ${CONTEXT_CAPSULE_PROTOCOL}
 <context-capsule-v2-hook scope="octto">
 - Before every sub-dispatch (octto create_brainstorm fan-out, octto show_plan / show_diff async dispatch, single specialist Task):
   1. The find tool resolves the conversation anchor internally. If it cannot resolve an anchor and there is no lifecycle issue, it returns skipped: no-conversation-anchor and the v2 path is inactive.
-  2. Call \`find_reusable_context_capsule\` with current lifecycle_issue, branch, and worktree. The tool returns the freshness verdict in markdown.
+  2. Call \`find_reusable_context_capsule\` with \`lifecycle_issue\` and task hint inputs (\`topic_hint\`/\`since\`); branch and worktree are derived internally. The tool returns the freshness verdict in markdown.
+  3. Evaluate per-source freshness before fan-out: source snapshots, source hashes, prior queries, prior targeted reads, and stale hints decide which files can be reused and which need targeted rereads.
+  4. never inject stale full bodies into octto sub-dispatch prompts; inject only compact source snapshots, stable paths, hashes, stale hints, and do-not-repeat context.
 - After the sub-dispatch returns:
   1. Call \`build_context_capsule\` with \`generated_by: "octto"\`, \`dispatch_kind\` set to \`<parallel-fanout|single-subagent>\`, and optional \`parent_capsule_sha\`.
 - Report Capsule status: alongside the existing knowledge-context section in the terminal report. skipped: no-conversation-anchor on null anchor + no lifecycle issue.
-- Octto's auto-resume dispatcher: when the user returns after async wait, treat the resume as a continuation of the same conversation; reuse the most recent capsule via the \`find_reusable_context_capsule\` tool before re-posing follow-up structured questions.
+- Report Capsule Reuse Metrics when a capsule is consumed: \`reused_files\`, \`skipped_rereads\`, \`targeted_rereads\`, and \`new_searches\`.
+- Octto's auto-resume dispatcher: when the user returns after async wait, treat the resume as a continuation of the same conversation; call \`find_reusable_context_capsule\` before re-posing follow-up structured questions and reuse the most recent capsule only if its per-source freshness is still valid.
 </context-capsule-v2-hook>
 
 <design-document-format>

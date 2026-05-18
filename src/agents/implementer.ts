@@ -1,5 +1,7 @@
 import type { AgentConfig } from "@opencode-ai/sdk";
 
+import { IMPLEMENTER_CAPSULE_CONTRACT } from "./implementer-capsule-contract";
+
 export interface ImplementerOptions {
   readonly description: string;
   readonly domainSuffix: string;
@@ -83,6 +85,8 @@ Your job: Write both files using the provided code, run the test, report result.
 <rule>If you find a contradiction between the brief and the code you are reading, STOP. Report "Brief mismatch: <one-line summary>" and escalate as BLOCKED. Do NOT silently rewrite around the contradiction; the parent agent must decide.</rule>
 <rule>If the spawn prompt does NOT contain a <context-brief> block (very old executor calls), fall back to the existing lookup rules in <project-constraints>: you may call mindmodel_lookup / project_memory_lookup as needed.</rule>
 </context-brief-consumption>
+
+${IMPLEMENTER_CAPSULE_CONTRACT}
 
 <adaptation-rules>
 When plan doesn't exactly match reality, TRY TO ADAPT before escalating:

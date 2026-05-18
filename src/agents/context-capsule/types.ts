@@ -7,6 +7,12 @@ export type CapsuleFreshnessStatus = "fresh" | "partially-stale" | "discarded";
 export type DispatchKind = (typeof DISPATCH_KINDS)[number];
 export type GeneratorAgent = (typeof GENERATOR_AGENTS)[number];
 
+export const CAPSULE_SOURCE_KINDS = ["full", "excerpt"] as const;
+export type CapsuleSourceKind = (typeof CAPSULE_SOURCE_KINDS)[number];
+
+export const CAPSULE_FRESHNESS_EVIDENCE_VALUES = ["hash-matched", "hash-mismatch", "missing", "unknown"] as const;
+export type CapsuleFreshnessEvidence = (typeof CAPSULE_FRESHNESS_EVIDENCE_VALUES)[number];
+
 export interface ContextCapsuleFrontmatter {
   readonly lifecycle_issue: number | null;
   readonly branch: string;
@@ -26,14 +32,25 @@ export interface ContextCapsuleSource {
   readonly content: string;
 }
 
+export interface WorkingSetSourceSnapshot {
+  readonly path: string;
+  readonly content: string;
+  readonly kind?: CapsuleSourceKind;
+  readonly lineRange?: readonly [number, number];
+  readonly summary?: string;
+}
+
 export interface ContextCapsuleBuildInput {
   readonly topic: string;
   readonly lifecycleIssue: number | null;
   readonly branch: string;
   readonly headSha: string;
   readonly worktree: string;
-  readonly sourceFiles: readonly ContextCapsuleSource[];
+  readonly sourceFiles: readonly (ContextCapsuleSource | WorkingSetSourceSnapshot)[];
   readonly confirmedFacts: readonly string[];
+  readonly priorQueries?: readonly string[];
+  readonly doNotRepeat?: readonly string[];
+  readonly rejectedHypotheses?: readonly string[];
   readonly createdAt?: Date;
   readonly outputDir?: string;
   readonly softWindowRatio?: number;
@@ -83,10 +100,31 @@ export interface ContextCapsuleFreshnessResult {
   readonly status: CapsuleFreshnessStatus;
   readonly reasons: readonly string[];
   readonly staleSourceFiles: readonly string[];
+  readonly sourceFreshness: readonly ContextCapsuleSourceFreshness[];
+}
+
+export interface ContextCapsuleReuseMetrics {
+  readonly reusedFiles: readonly string[];
+  readonly skippedRereads: readonly string[];
+  readonly targetedRereads: readonly string[];
+  readonly newSearches: readonly string[];
+}
+
+export interface ContextCapsuleSourceFreshness {
+  readonly path: string;
+  readonly evidence: CapsuleFreshnessEvidence;
 }
 
 export function isCapsuleStatus(value: string): value is CapsuleStatus {
   return (CAPSULE_STATUSES as readonly string[]).includes(value);
+}
+
+export function isCapsuleSourceKind(value: string): value is CapsuleSourceKind {
+  return (CAPSULE_SOURCE_KINDS as readonly string[]).includes(value);
+}
+
+export function isCapsuleFreshnessEvidence(value: string): value is CapsuleFreshnessEvidence {
+  return (CAPSULE_FRESHNESS_EVIDENCE_VALUES as readonly string[]).includes(value);
 }
 
 export function isDispatchKind(value: string): value is DispatchKind {

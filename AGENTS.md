@@ -78,6 +78,36 @@ Working Context Capsule v2：commander / brainstormer / octto 在终态汇报前
 
 `commander.ts` 与 `brainstormer.ts` 的 `<effect-first-reporting>` block 互为单源，必须 byte-identical（由 `tests/agents/effect-first-reporting.test.ts` 强制）。`octto.ts` 因 workflow 不同使用语义对齐但措辞贴合 octto 角色的版本，drift-guard 不强制 byte-identity，但仍然检查五个 section 标题和 blocked / failed-stop 例外存在。本节是 markdown 镜像，命名和段落顺序需保持一致。"本次知识上下文" subsection 由 `src/agents/knowledge-context-section.ts` 提供，必须在 commander / brainstormer / octto 中保持 byte-identical。
 
+## Working-set Context Capsule (v4)
+
+Working-set Context Capsule 是短生命周期、不可变、agent-driven 的工作集快照，用来把已读 source snapshots、source hashes、prior targeted reads、prior searches、Atlas / Project Memory / Mindmodel 查询摘要、do-not-repeat hints、rejected hypotheses、stale hints 与 confirmed facts 放进后续 subagent 的 user prompt TOP。它是 not durable knowledge，不替代 `context-brief`、Atlas、Project Memory、review policy 或测试输出。
+
+### 复用边界
+
+- Read-only / 只读分析任务在 capsule 内存在 hash-matched source snapshot 且内容 sufficient 时，MAY skip exact rereads；这只是跳过重复读取，不代表跳过推理或验收。
+- Mutation implementers MUST targeted-read the exact target file before editing，即使 capsule 是 fresh；任何 hash-mismatched、partial、missing 或 stale source 都必须 targeted reread 后才能依赖。
+- Reviewers MUST targeted-read changed files、tests、contracts、behavior / commitment source，再做批准；capsule 只能作为 warm start。
+- stale hints 只说明哪里可能需要 targeted reread；worker must not trust stale content，也不能指示 worker 继续使用 stale full bodies。
+
+### Capsule Reuse Metrics
+
+终态报告若消费了 capsule，记录本地描述性指标，不替代 `Capsule status`、测试结果或 reviewer findings：
+
+- `reused_files`：从 hash-matched capsule snapshot 复用的文件数。
+- `skipped_rereads`：因 read-only 且 sufficient 而跳过的重复读取数。
+- `targeted_rereads`：按 mutation / reviewer / stale-hint / hash mismatch 要求执行的定向重读数。
+- `new_searches`：因 uncovered scope 或 stale hints 触发的新搜索数。
+
+### 不引入
+
+- no automatic cache controller：复用由 agent 判断，不引入自动 cache controller 或强制缓存命中流程。
+- no stale full bodies：capsule 只保存 compact summaries + hashes，不存 stale full bodies / 过期全文。
+- no resume_subagent/lifecycle changes：不改 `resume_subagent` 语义，不 fork live session，不改 lifecycle recovery / commit / finish 行为。
+
+### Drift guard
+
+本节是 markdown mirror。Prompt 单源在 `src/agents/context-capsule-protocol.ts` 及注入它的 coordinator prompts；`tests/agents/context-capsule-protocol.test.ts`、`tests/agents/context-capsule-drift-guard.test.ts` 与 `tests/agents/agents-md-context-capsule-working-set.test.ts` 共同守护 working-set capsule 边界、metrics 字段、stale-hint 处理和 non-goals。
+
 ## Behavior 段约定
 
 micode 在 brainstorm / planner / executor / reviewer / 终态汇报 5 个阶段加入轻量 BDD 防漂移层，把"用户可见行为承诺"显式落到 design.md 末尾的 `## Behavior` 段。完整 prompt 协议片段单源在 `src/agents/brainstormer.ts`（`<behavior-section-maintenance>` 与 finalizing 产出规则）、`src/agents/planner.ts`（`<behavior-mapping-rules>` 与 skeleton-template `## 行为承诺映射` 段）、`src/agents/executor.ts`（`<context-brief>` 行为指向 + `<behavior-checkpoint-maintenance>` 块）、`src/agents/reviewer.ts`（`<behavior-drift-detection>` 块 + Findings 行为一致性子项）、`src/agents/brainstormer.ts` 与 `src/agents/commander.ts` 的 `<effect-first-reporting>` 内 `<behavior-alignment>` 子块（byte-identical 镜像）。本节是 markdown 镜像，不复制完整 prompt 文本，避免与 prompt 单源 drift。

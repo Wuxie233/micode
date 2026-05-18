@@ -1,4 +1,9 @@
-import type { ContextCapsuleFreshnessInput, ContextCapsuleFreshnessResult } from "./types";
+import type {
+  CapsuleFreshnessEvidence,
+  ContextCapsuleFreshnessInput,
+  ContextCapsuleFreshnessResult,
+  ContextCapsuleSourceFreshness,
+} from "./types";
 
 const HARD_DISCARD_REASONS = ["lifecycle_issue_mismatch", "branch_mismatch", "worktree_mismatch"] as const;
 
@@ -36,13 +41,43 @@ function findStaleSourceFiles(input: ContextCapsuleFreshnessInput): readonly str
   );
 }
 
+function classifySource(
+  path: string,
+  expected: Readonly<Record<string, string>>,
+  current: Readonly<Record<string, string>>,
+): CapsuleFreshnessEvidence {
+  const want = expected[path];
+  const have = current[path];
+  if (want && have && want === have) return "hash-matched";
+  if (want && have && want !== have) return "hash-mismatch";
+  if (want && !have) return "missing";
+  return "unknown";
+}
+
+function buildSourceFreshness(input: ContextCapsuleFreshnessInput): readonly ContextCapsuleSourceFreshness[] {
+  const paths = new Set([
+    ...input.frontmatter.source_files,
+    ...Object.keys(input.frontmatter.source_hashes),
+    ...Object.keys(input.sourceHashes),
+  ]);
+
+  return [...paths]
+    .sort((left, right) => left.localeCompare(right))
+    .map((path) => ({
+      path,
+      evidence: classifySource(path, input.frontmatter.source_hashes, input.sourceHashes),
+    }));
+}
+
 export function evaluateContextCapsuleFreshness(input: ContextCapsuleFreshnessInput): ContextCapsuleFreshnessResult {
   const discardReasons = findDiscardReasons(input);
+  const sourceFreshness = buildSourceFreshness(input);
 
   if (discardReasons.length > 0) {
     return {
       status: "discarded",
       reasons: discardReasons,
+      sourceFreshness,
       staleSourceFiles: [],
     };
   }
@@ -61,6 +96,7 @@ export function evaluateContextCapsuleFreshness(input: ContextCapsuleFreshnessIn
     return {
       status: "partially-stale",
       reasons,
+      sourceFreshness,
       staleSourceFiles,
     };
   }
@@ -68,6 +104,7 @@ export function evaluateContextCapsuleFreshness(input: ContextCapsuleFreshnessIn
   return {
     status: "fresh",
     reasons: [],
+    sourceFreshness,
     staleSourceFiles: [],
   };
 }

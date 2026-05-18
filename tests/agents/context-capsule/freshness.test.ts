@@ -38,6 +38,10 @@ describe("context capsule freshness", () => {
     expect(evaluateContextCapsuleFreshness(input())).toEqual({
       status: "fresh",
       reasons: [],
+      sourceFreshness: [
+        { path: "src/agents/executor.ts", evidence: "hash-matched" },
+        { path: "src/agents/planner.ts", evidence: "hash-matched" },
+      ],
       staleSourceFiles: [],
     });
   });
@@ -56,6 +60,10 @@ describe("context capsule freshness", () => {
     ).toEqual({
       status: "partially-stale",
       reasons: ["head_sha_changed", "source_hashes_changed"],
+      sourceFreshness: [
+        { path: "src/agents/executor.ts", evidence: "hash-mismatch" },
+        { path: "src/agents/planner.ts", evidence: "hash-mismatch" },
+      ],
       staleSourceFiles: ["src/agents/executor.ts", "src/agents/planner.ts"],
     });
   });
@@ -64,6 +72,10 @@ describe("context capsule freshness", () => {
     expect(evaluateContextCapsuleFreshness(input({ expectedLifecycleIssue: 92 }))).toEqual({
       status: "discarded",
       reasons: ["lifecycle_issue_mismatch"],
+      sourceFreshness: [
+        { path: "src/agents/executor.ts", evidence: "hash-matched" },
+        { path: "src/agents/planner.ts", evidence: "hash-matched" },
+      ],
       staleSourceFiles: [],
     });
   });
@@ -72,6 +84,10 @@ describe("context capsule freshness", () => {
     expect(evaluateContextCapsuleFreshness(input({ branch: "issue-92-other-work" }))).toEqual({
       status: "discarded",
       reasons: ["branch_mismatch"],
+      sourceFreshness: [
+        { path: "src/agents/executor.ts", evidence: "hash-matched" },
+        { path: "src/agents/planner.ts", evidence: "hash-matched" },
+      ],
       staleSourceFiles: [],
     });
   });
@@ -80,6 +96,10 @@ describe("context capsule freshness", () => {
     expect(evaluateContextCapsuleFreshness(input({ worktree: "/root/CODE/issue-92-other-work" }))).toEqual({
       status: "discarded",
       reasons: ["worktree_mismatch"],
+      sourceFreshness: [
+        { path: "src/agents/executor.ts", evidence: "hash-matched" },
+        { path: "src/agents/planner.ts", evidence: "hash-matched" },
+      ],
       staleSourceFiles: [],
     });
   });
@@ -95,6 +115,10 @@ describe("context capsule freshness", () => {
     ).toEqual({
       status: "discarded",
       reasons: ["conversation_anchor_mismatch"],
+      sourceFreshness: [
+        { path: "src/agents/executor.ts", evidence: "hash-matched" },
+        { path: "src/agents/planner.ts", evidence: "hash-matched" },
+      ],
       staleSourceFiles: [],
     });
   });
@@ -110,6 +134,10 @@ describe("context capsule freshness", () => {
     ).toEqual({
       status: "discarded",
       reasons: ["conversation_anchor_mismatch"],
+      sourceFreshness: [
+        { path: "src/agents/executor.ts", evidence: "hash-matched" },
+        { path: "src/agents/planner.ts", evidence: "hash-matched" },
+      ],
       staleSourceFiles: [],
     });
   });
@@ -118,6 +146,10 @@ describe("context capsule freshness", () => {
     expect(evaluateContextCapsuleFreshness(input({ expectedConversationAnchor: null }))).toEqual({
       status: "fresh",
       reasons: [],
+      sourceFreshness: [
+        { path: "src/agents/executor.ts", evidence: "hash-matched" },
+        { path: "src/agents/planner.ts", evidence: "hash-matched" },
+      ],
       staleSourceFiles: [],
     });
   });
@@ -132,7 +164,89 @@ describe("context capsule freshness", () => {
     ).toEqual({
       status: "fresh",
       reasons: [],
+      sourceFreshness: [
+        { path: "src/agents/executor.ts", evidence: "hash-matched" },
+        { path: "src/agents/planner.ts", evidence: "hash-matched" },
+      ],
       staleSourceFiles: [],
     });
+  });
+});
+
+const baseFrontmatter: ContextCapsuleFrontmatter = {
+  lifecycle_issue: 101,
+  branch: "main",
+  head_sha: "h1",
+  worktree: "/w",
+  created_at: "2026-05-19T00:00:00.000Z",
+  source_files: ["a.ts", "b.ts"],
+  source_hashes: { "a.ts": "hashA", "b.ts": "hashB" },
+  conversation_anchor: null,
+  generated_by: null,
+  dispatch_kind: null,
+  parent_capsule: null,
+};
+
+describe("evaluateContextCapsuleFreshness v4 per-source evidence", () => {
+  it("classifies hash-matched, hash-mismatch, missing, and unknown together", () => {
+    const result = evaluateContextCapsuleFreshness({
+      expectedLifecycleIssue: 101,
+      branch: "main",
+      headSha: "h1",
+      worktree: "/w",
+      sourceHashes: { "a.ts": "hashA", "b.ts": "hashB-new", "c.ts": "hashC" },
+      frontmatter: baseFrontmatter,
+    });
+
+    const by = Object.fromEntries(result.sourceFreshness.map((entry) => [entry.path, entry.evidence]));
+    expect(by["a.ts"]).toBe("hash-matched");
+    expect(by["b.ts"]).toBe("hash-mismatch");
+    expect(by["c.ts"]).toBe("unknown");
+  });
+
+  it("reports missing when capsule path has empty current hash (file gone)", () => {
+    const result = evaluateContextCapsuleFreshness({
+      expectedLifecycleIssue: 101,
+      branch: "main",
+      headSha: "h1",
+      worktree: "/w",
+      sourceHashes: { "a.ts": "hashA", "b.ts": "" },
+      frontmatter: baseFrontmatter,
+    });
+
+    const by = Object.fromEntries(result.sourceFreshness.map((entry) => [entry.path, entry.evidence]));
+    expect(by["b.ts"]).toBe("missing");
+  });
+
+  it("preserves existing discarded / partially-stale / fresh status semantics", () => {
+    const fresh = evaluateContextCapsuleFreshness({
+      expectedLifecycleIssue: 101,
+      branch: "main",
+      headSha: "h1",
+      worktree: "/w",
+      sourceHashes: { "a.ts": "hashA", "b.ts": "hashB" },
+      frontmatter: baseFrontmatter,
+    });
+    expect(fresh.status).toBe("fresh");
+
+    const stale = evaluateContextCapsuleFreshness({
+      expectedLifecycleIssue: 101,
+      branch: "main",
+      headSha: "h1",
+      worktree: "/w",
+      sourceHashes: { "a.ts": "hashA", "b.ts": "different" },
+      frontmatter: baseFrontmatter,
+    });
+    expect(stale.status).toBe("partially-stale");
+
+    const discarded = evaluateContextCapsuleFreshness({
+      expectedLifecycleIssue: 999,
+      branch: "main",
+      headSha: "h1",
+      worktree: "/w",
+      sourceHashes: { "a.ts": "hashA", "b.ts": "hashB" },
+      frontmatter: baseFrontmatter,
+    });
+    expect(discarded.status).toBe("discarded");
   });
 });
