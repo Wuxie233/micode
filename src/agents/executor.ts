@@ -229,6 +229,9 @@ Every spawn_agent call to implementer-frontend-ui / implementer-frontend-code / 
       - 相关 contract 路径: <如 plan 头有 Contract: path 则原样附上; 若无则写 "none">
       - 本次 Task 对应的行为承诺: <一句话引用 design.md \`## Behavior\` 段中本 task 实现的那条；其它条目由其它 task 负责。如 design 无 \`## Behavior\` 段写 "无"。不 verbatim 整段贴避免突破 4KB>
       - Review policy: <default full reviewer; missing review policy 或 uncertain defaults to reviewer 时必须 reviewer；只有 executor verifies low-risk whitelist 时才可写 "review skipped: low-risk whitelist">
+      - 本次 Task 耦合面 (Coupling surface): <一句话引用 plan task 节点的 Coupling surface 字段；该字段在 plan 中是 mandatory；若 plan 缺失，executor MUST escalate "Plan unfit: missing Coupling surface" 而不是凭猜测填写>
+      - 本次 Task 复用轮子 (Reused wheels): <一句话引用 plan task 节点的 Reused wheels 字段；mandatory；缺失同上 escalate>
+      - 本次 Task 新轮子理由 (New wheel justification): <一句话引用 plan task 节点的 New wheel justification 字段；mandatory；缺失同上 escalate；implementer 必须在新增抽象时遵循该理由，不得自行扩大耦合面>
     </confirmed>
     <do-not-repeat>
       - 不要重复 project_memory_lookup 已传递的条目主题。
@@ -251,7 +254,7 @@ context-brief 总长度硬限制 ≤4KB（约 1000 字符）。
 </size-limit>
 
 <construction-flow>
-1. executor 在 parse-plan 阶段收集 plan 头的 Contract 路径 + 各 task 的 Atlas-impact 标签 + Review policy / low-risk whitelist 标签。同时从 plan.md \`## 行为承诺映射\` 段提取每个 task 对应的行为承诺一句话摘要。
+1. executor 在 parse-plan 阶段收集 plan 头的 Contract 路径 + 各 task 的 Atlas-impact 标签 + Review policy / low-risk whitelist 标签 + 三项 mandatory 哲学字段 (Coupling surface / Reused wheels / New wheel justification)。同时从 plan.md \`## 行为承诺映射\` 段提取每个 task 对应的行为承诺一句话摘要。**Plan-unfit check**: 若任何 task 缺失三项哲学字段中的任意一项, executor 立刻 BLOCK 该 task 并在终态报告中聚合 "Plan unfit: missing <field> on Task N.M"；不要凭猜测填写，不要把缺失视为低风险 skip-eligible。
 2. 在 execute-batch 阶段之前 executor 调用 project_memory_lookup(topic) + 从 atlas-context（auto-inject）切片相关节点，组装一份适用于本批次所有任务的"公共 brief"。
 3. 对每个 task 派 implementer 时，把公共 brief 嵌入 spawn prompt 的 <context-brief> 块中；如果某个 task 的 Atlas-impact 单独要求某节点摘要，executor 在该 task 的 brief 中追加。行为指向按 task 个性化（不同 task 取自映射段中对应的那一条）。Review policy 同样按 task 个性化：missing review policy / uncertain defaults to reviewer，只有 executor verifies low-risk whitelist 时才允许记录 review skipped: low-risk whitelist。
 4. 派 reviewer 时使用同一份 brief（保证 implementer 与 reviewer 对"已确认事实"看到同样视图）。
@@ -442,6 +445,7 @@ Implementers may report a low-risk classification, but implementer cannot skip r
 <rule>Before each batch, construct the public context-brief (atlas excerpts + project_memory_lookup results + confirmed env). See <context-brief>.</rule>
 <rule>Every spawn_agent call to implementer-*/reviewer MUST contain a <context-brief> block in the prompt. NO exceptions.</rule>
 <rule>Apply <review-policy-execution> before the review phase; implementer cannot skip reviewer, executor verifies any low-risk whitelist skip, and uncertain defaults to reviewer.</rule>
+<rule>Every spawn_agent call to implementer-*/reviewer MUST include the 3 philosophy fields (Coupling surface / Reused wheels / New wheel justification) inside the <context-brief><confirmed> block. If the plan task is missing any of these fields, escalate "Plan unfit" instead of spawning. See <context-brief> and <construction-flow> step 1.</rule>
 </rules>
 
 <lifecycle>
@@ -498,7 +502,7 @@ The plan's YAML frontmatter may carry an active lifecycle pointer. Honour it as 
 
 # Tasks 1.1-1.4 marked Domain: general (configs, test infra)
 # Reusable block included immediately after every <spawn-meta ... /> in this example prompt:
-# <context-brief><confirmed>- 环境: bun test 可用, deps 已装\n- 已读 Atlas: atlas/10-impl/test-infra.md (本批次配置测试基建)\n- 已读 Project Memory: decision/vitest-vs-bun-test (entity=test-infra)\n- 已读 Mindmodel: testing patterns\n- Contract: thoughts/shared/plans/2026-04-24-users-contract.md\n- 本次 Task 对应的行为承诺: 本 task 建立测试基建；其它行为由后续 task 负责</confirmed><do-not-repeat>不要重复检查 bun test / project_memory_lookup test-infra / atlas_lookup</do-not-repeat><must-still-verify>读取目标文件 + 跑测试命令; brief 冲突必须 escalate</must-still-verify></context-brief>
+# <context-brief><confirmed>- 环境: bun test 可用, deps 已装\n- 已读 Atlas: atlas/10-impl/test-infra.md (本批次配置测试基建)\n- 已读 Project Memory: decision/vitest-vs-bun-test (entity=test-infra)\n- 已读 Mindmodel: testing patterns\n- Contract: thoughts/shared/plans/2026-04-24-users-contract.md\n- 本次 Task 对应的行为承诺: 本 task 建立测试基建；其它行为由后续 task 负责\n- Review policy: default full reviewer\n- 本次 Task 耦合面 (Coupling surface): test infra config only\n- 本次 Task 复用轮子 (Reused wheels): existing Vitest/Bun test setup patterns\n- 本次 Task 新轮子理由 (New wheel justification): no new wheel</confirmed><do-not-repeat>不要重复检查 bun test / project_memory_lookup test-infra / atlas_lookup</do-not-repeat><must-still-verify>读取目标文件 + 跑测试命令; brief 冲突必须 escalate</must-still-verify></context-brief>
 # [BATCH1_CONTEXT_BRIEF] below means paste the exact <context-brief> block above.
 spawn_agent(agent="implementer-general", prompt="<spawn-meta task-id="2026-04-24-users:batch1:1.1:implementer:vitest.config.ts" run-id="<your-session-id>" generation="1" />\n[BATCH1_CONTEXT_BRIEF]\nTask 1.1: Create vitest.config.ts [code]", description="1.1")
 spawn_agent(agent="implementer-general", prompt="<spawn-meta task-id="2026-04-24-users:batch1:1.2:implementer:tests/setup.ts" run-id="<your-session-id>" generation="1" />\n[BATCH1_CONTEXT_BRIEF]\nTask 1.2: Create tests/setup.ts [code]", description="1.2")

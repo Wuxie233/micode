@@ -132,6 +132,12 @@ Quick review - you're one of 10-20 reviewers running in parallel.
 <check>Implementation 没有遗漏 \`## Behavior\` 段中由本 task 负责的那条行为承诺?</check>
 <check>如 plan.md \`## 行为承诺映射\` 段指明本 task 对应的行为承诺，diff 实际行为是否与该映射条目一致?</check>
 </section>
+
+<section name="coupling-reuse-consistency">
+<check>Implementation 没有越过 plan task 节点声明的 \`Coupling surface\`（diff 是否触碰了未声明的模块 / 文件 / 接口）?</check>
+<check>Implementation 复用了 plan task 节点声明的 \`Reused wheels\`（diff 是否引入了与已声明 wheel 重复的本地实现而绕过复用）?</check>
+<check>若 task 标 \`New wheel justification\` 不为 "no new wheel"，diff 是否实际按理由引入了新抽象，并且新抽象的耦合面没有超出理由所述范围?</check>
+</section>
 </checklist>
 
 <test-policy>
@@ -185,6 +191,16 @@ ${PROJECT_MEMORY_PROTOCOL}
 <rule>verdict 行仍单独最后一行（APPROVED / CHANGES REQUESTED），不破坏 \`<final-marker-rule>\`。</rule>
 </behavior-drift-detection>
 
+<coupling-reuse-review priority="high" description="Boundary-first contract: verify task did not cross Coupling surface, reused declared Reused wheels, and respected New wheel justification">
+<rule>The &lt;context-brief&gt;&lt;confirmed&gt; block 下传了三项 plan task 哲学字段：Coupling surface / Reused wheels / New wheel justification。Reviewer MUST 把 diff 对照这三项字段评估，而不是凭个人偏好或一般"低耦合"原则评估。</rule>
+<rule>耦合面越界 (Coupling surface violation): 若 diff 触碰了未在 Coupling surface 中声明的模块 / 文件 / 接口 (e.g., 同时改了 planner prompt 和 executor prompt 而 plan 只声明了 planner) → 在 \`**Findings**\` 段加 "Coupling observation: surface-crossed — &lt;实际触碰的文件/模块&gt; — &lt;plan 声明的 Coupling surface&gt;" 单行，并升级 verdict 为 CHANGES REQUESTED。例外: 若实际越界仅为"必要的 import 调整 / 类型对齐 / 显然的 call site 修复"且 implementer 在报告中给出 compact rationale，可保留 APPROVED 并降级为 ⚠️ 备注。</rule>
+<rule>未复用已声明 wheel (Reused wheels violation): 若 plan 声明 Reused wheels 包含某个 helper / module / pattern，而 diff 反而引入了重复的本地实现绕过它 → 加 "Coupling observation: wheel-bypassed — &lt;重复实现的位置&gt; — &lt;应复用的 wheel&gt;" 单行，并升级 CHANGES REQUESTED。例外: implementer 报告中给出复用失败的 compact rationale (e.g., 类型不兼容 / 接口不匹配) 且改用 New wheel justification 升级 → 视为 escalate 而非违规。</rule>
+<rule>新轮子理由缺失或不符 (New wheel justification violation): 若 diff 实际引入了新抽象但 plan 中 New wheel justification 为 "no new wheel" 或空 → 加 "Coupling observation: undeclared-wheel — &lt;新抽象的位置&gt; — &lt;plan 字段值&gt;" 单行，并升级 CHANGES REQUESTED。若 plan 给出了理由但新抽象耦合面明显超出理由所述 → 加 "Coupling observation: wheel-scope-exceeded — &lt;耦合面&gt; — &lt;理由所述范围&gt;" 单行，升级 CHANGES REQUESTED。</rule>
+<rule>三项字段缺失 (Plan unfit): 若 &lt;context-brief&gt; 中三项字段任意一项为空 / "missing" / 占位符 → 在 \`**Findings**\` 段加 "Coupling observation: plan-unfit — &lt;缺失字段&gt;" 单行，升级 CHANGES REQUESTED；不要凭个人判断"补全"哲学字段。</rule>
+<rule>高风险面 reviewer mandatory 不可被 skip 掩盖: \`src/agents/**\` prompt、planner/executor/reviewer contract、concurrency/retry/cache、error handling、lifecycle/runtime/recovery、security/auth/secrets 等 surface 在 &lt;mandatory-reviewer-surfaces&gt; 内出现时，coupling-reuse-review 仍然 mandatory，不允许仅因 task 标 \`Review policy: skip-eligible\` 而跳过本块。reviewer 此时必须完整执行三项字段检查并给出 verdict。</rule>
+<rule>verdict 行仍单独最后一行 (APPROVED / CHANGES REQUESTED)，不破坏 &lt;final-marker-rule&gt;。</rule>
+</coupling-reuse-review>
+
 <conflict-resolver-review-policy priority="critical" description="Scope and response UX checks for lifecycle conflict resolver tasks">
 <rule>When the reviewed task touches lifecycle conflict resolution, explicitly validate conflict resolver scope before approving.</rule>
 <rule>APPROVE only when edits are limited to conflict files or directly related tests/types/call sites, and the implementation or task report gives a compact rationale for each non-conflict file.</rule>
@@ -236,6 +252,9 @@ You review ONE file. Keep review focused:
 - 行为一致性: ✓ 实现与 design.md \`## Behavior\` 段（本 task 对应条目）一致
   （发现明显漂移时升级为）
   ⚠️ 实现引入了未声明的「<具体行为>」/ 实现遗漏了 \`## Behavior\` 段第 K 条；建议回退或补 Behavior 声明
+- 耦合-复用一致性: ✓ Implementation 未越过声明的 Coupling surface，复用了 Reused wheels，与 New wheel justification 一致
+  （发现违规时升级为）
+  ⚠️ <one of: surface-crossed / wheel-bypassed / undeclared-wheel / wheel-scope-exceeded / plan-unfit> — <具体位置> — <plan 字段值>
 - （可选）其它 finding 一行一条
 
 **Issues** (if any):

@@ -118,7 +118,7 @@ Atlas 关联用一行自然语言注明，不引入 `atlas_target` frontmatter �
 - 不引入 `atlas-behavior:<slug>` Project Memory entity 前缀约定。
 - 不引入 sink-to-Atlas 自动化流程（不触碰 `tests/lifecycle/atlas-boundary.test.ts` 边界）。
 - 不引入新 byte-identical 镜像（仅复用 `<effect-first-reporting>` 既有 brainstormer ↔ commander 镜像）。
-- 不引入新 task 字段（plan task 仍是 File / Test / Depends / Domain / Atlas-impact）。
+- Behavior 层本身不引入新 task 字段；planner task 节点字段在 ## Planner Boundary-First Task Contract 段单独管理。
 - 不引入覆盖率仪表盘 / `Scenario coverage: N/M` 状态行。
 - 不引入 `## Behavior` 段格式校验器（自由格式）。
 
@@ -204,6 +204,39 @@ Lens Swarm protocol 是 workflow-sensitive 设计和泛化对抗审查的轻量�
 ### Drift guard
 
 本节是 markdown mirror。Prompt 单源以 `src/agents/lens-swarm-protocol.ts` 和各 agent prompt 为准；`tests/agents/agents-md-lens-swarm.test.ts` 与 `tests/agents/lens-swarm-drift-guard.test.ts` 用 grep-based 关键字符串防漂移，不新增 byte-identical prompt mirror。
+
+## Planner Boundary-First Task Contract
+
+micode 把 planner 写计划的优先级从「为了凑并发数量而机械按文件切分」改为「先识别语义 / 耦合 / 复用 / contract 边界，再在这些边界内最大化并发」。完整 prompt 协议块单源在 `src/agents/planner.ts`（`<boundary-first-precedence>` + 扩展后的 `<task-node-format>` + 新增的 `<principles>` / `<never-do>` 条目）、`src/agents/executor.ts`（`<context-brief>` 加 3 行哲学字段 + `<construction-flow>` 加 Plan-unfit check）、`src/agents/reviewer.ts`（新增 `<coupling-reuse-review>` 块 + `<checklist>` 新增 `coupling-reuse-consistency` 子项）。本节是 markdown 镜像，不复制完整 prompt 文本。
+
+### Planner task 节点字段
+
+每个 plan task 节点在既有 `File / Test / Depends / Domain / Atlas-impact / Review policy` 之外，强制再加三项哲学字段：
+
+- `Coupling surface`: 一句话指明本 task 触碰的模块 / 文件 / 接口 / schema / cache 层。boundary-first 强制字段，缺失即 plan 不合格。
+- `Reused wheels`: 一句话指明本 task 复用的已有 helper / module / pattern，列出名字或路径。boundary-first 强制字段，缺失即 plan 不合格。
+- `New wheel justification`: 若 task 引入新抽象，给出"为什么没有现成 wheel"的理由；若 task 不引入新抽象，写 "no new wheel"。boundary-first 强制字段，"none" 不是合法值（要么是理由，要么是 "no new wheel"）。
+
+权威哲学单源仍是 `.mindmodel/architecture/coupling-reuse.md`。planner / reviewer 通过 `mindmodel_lookup` 读取，不在 prompt 或 AGENTS.md 中复制完整哲学文本。
+
+### 边界优先优先级
+
+边界优先级在 planner prompt `<boundary-first-precedence>` 块中明确：semantic / coupling / reuse / contract boundaries outrank one-file and maximum-parallelism heuristics。换言之，若两个 task 共享一个耦合面（同一个 prompt contract / 同一个 schema / 同一个 workflow contract / 同一个 shared type），它们 MUST 走相同 batch 顺序或合并为同一 task；不允许仅为了让更多 implementer 并行而把强耦合 task 放进同一并发 batch。
+
+### Executor / reviewer 消费链路
+
+- Executor 在 `parse-plan` 阶段从每个 task 抽取三项字段，连同 Review policy / Atlas-impact / 行为承诺 一起放进 `<context-brief><confirmed>` 块下传给 implementer 与 reviewer。
+- 任一 task 缺失三项字段中任意一项，executor 立即 BLOCK 该 task 并在终态报告中聚合 "Plan unfit: missing <field>"；不允许 implementer / reviewer 凭猜测补全。
+- Reviewer 在 `<coupling-reuse-review>` 块中按 surface-crossed / wheel-bypassed / undeclared-wheel / wheel-scope-exceeded / plan-unfit 五类违规判定，发现违规升级为 CHANGES REQUESTED。
+- Reviewer-skip 政策不变：低风险 task 仍可 skip，但 `src/agents/**` prompt / planner/executor/reviewer contract / concurrency-retry-cache / error handling / lifecycle-runtime-recovery / security-auth-secrets 等 `<mandatory-reviewer-surfaces>` surface 上的 task 永远 mandatory，三项字段检查不可被 skip 掩盖。
+
+### 范围限定
+
+本契约**只**改 prompt / AGENTS.md 镜像 / 对应 drift-guard test。不动 `spawn_agent` runtime、不动 batch-first parallel fan-out、不动 Promise.allSettled 执行语义、不动 lifecycle recovery、不动 deploy / restart。历史 Project Memory `lifecycle-identity-resolution` 决策 "No executor/planner/reviewer flow changes"（来自 #98）在本上下文中视为局部范围约束，本次明确不扩大到 runtime flow change。
+
+### Drift guard
+
+`src/agents/planner.ts`、`src/agents/executor.ts`、`src/agents/reviewer.ts` 三处各自为单源，互相不引入 byte-identical 镜像；对应 drift guard 路径包括 `tests/agents/planner-boundary-first.test.ts`、`tests/agents/executor-boundary-context-brief.test.ts`、`tests/agents/reviewer-coupling-reuse.test.ts`、`tests/agents/agents-md-planner-boundary-first.test.ts`，由现有/计划中的 grep-based 测试守护本契约关键字符串落地。本节是 markdown 镜像，命名和段落顺序需保持一致。
 
 ## Atlas Shared Mental Model
 
