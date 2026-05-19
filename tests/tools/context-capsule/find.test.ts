@@ -127,6 +127,30 @@ describe("find_reusable_context_capsule", () => {
     expect(output).toContain("topic_hint: freshness");
   });
 
+  it("renders source evidence without making a reuse sufficiency decision", async () => {
+    const currentHead = (await Bun.$`git rev-parse HEAD`.cwd(directory).quiet()).stdout.toString().trim();
+    await writeCapsule(
+      directory,
+      "source-evidence.md",
+      capsuleFrontmatter(directory, {
+        head_sha: currentHead,
+        source_files: ["README.md", "MISSING.md"],
+        source_hashes: {
+          "MISSING.md": hashText("gone"),
+          "README.md": hashText("old readme"),
+        },
+      }),
+    );
+    const tools = createFindReusableContextCapsuleTool({ directory } as PluginInput);
+    const output = await executeTool(tools.find_reusable_context_capsule, { topic_hint: "source-evidence" });
+
+    expect(output).toContain("source_evidence:");
+    expect(output).toContain("- MISSING.md: missing");
+    expect(output).toContain("- README.md: hash-mismatch");
+    expect(output).not.toContain("reuse_decision");
+    expect(output).not.toContain("sufficiency");
+  });
+
   it("keeps a lifecycle match reusable when the current conversation anchor differs", async () => {
     const currentHead = (await Bun.$`git rev-parse HEAD`.cwd(directory).quiet()).stdout.toString().trim();
     await writeCapsule(

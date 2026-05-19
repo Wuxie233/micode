@@ -117,6 +117,7 @@ describe("context capsule v1 regression coverage", () => {
     ).toEqual({
       status: "fresh",
       reasons: [],
+      sourceFreshness: [{ path: "src/agents/executor.ts", evidence: "hash-matched" }],
       staleSourceFiles: [],
     });
   });

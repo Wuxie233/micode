@@ -4,7 +4,7 @@ import {
   renderContextCapsulePrefix,
   stripCapsuleFrontmatter,
 } from "@/agents/context-capsule/injector";
-import type { ContextCapsuleRef } from "@/agents/context-capsule/types";
+import type { ContextCapsuleFreshnessResult, ContextCapsuleRef } from "@/agents/context-capsule/types";
 
 function capsule(overrides: Partial<ContextCapsuleRef> = {}): ContextCapsuleRef {
   return {
@@ -20,6 +20,16 @@ branch: "issue-91-working-context-capsule"
 
 - Batch 1 approved.
 `,
+    ...overrides,
+  };
+}
+
+function freshness(overrides: Partial<ContextCapsuleFreshnessResult> = {}): ContextCapsuleFreshnessResult {
+  return {
+    status: "fresh",
+    reasons: [],
+    staleSourceFiles: [],
+    sourceFreshness: [],
     ...overrides,
   };
 }
@@ -69,5 +79,75 @@ describe("context capsule injector", () => {
 
     expect(applyContextCapsulePrefix(prompt, null)).toBe(prompt);
     expect(applyContextCapsulePrefix(prompt, undefined)).toBe(prompt);
+  });
+
+  it("returns the original prompt when freshness discarded the capsule", () => {
+    const prompt = "Implement task.";
+
+    expect(
+      applyContextCapsulePrefix(prompt, capsule(), freshness({ status: "discarded", reasons: ["branch_mismatch"] })),
+    ).toBe(prompt);
+  });
+
+  it("strips stale path-scoped fenced bodies and leaves fresh snapshots intact", () => {
+    const prompt = "Implement task.";
+    const injected = applyContextCapsulePrefix(
+      prompt,
+      capsule({
+        content: `---
+lifecycle_issue: 91
+branch: "issue-91-working-context-capsule"
+---
+
+## Working Set
+
+### Source Snapshots
+
+\`\`\`src/stale.ts
+export const stale = true;
+\`\`\`
+
+\`\`\`src/stale.tsx
+export const similarlyNamedFresh = true;
+\`\`\`
+
+\`\`\`src/fresh.ts
+export const fresh = true;
+\`\`\`
+`,
+      }),
+      freshness({
+        status: "partially-stale",
+        reasons: ["source_hashes_changed"],
+        staleSourceFiles: ["src/stale.ts"],
+        sourceFreshness: [
+          { path: "src/stale.ts", evidence: "hash-mismatch" },
+          { path: "src/fresh.ts", evidence: "hash-matched" },
+        ],
+      }),
+    );
+
+    expect(injected).toContain('<!-- stale-hint path="src/stale.ts" evidence="hash-mismatch" -->');
+    expect(injected).not.toContain("```src/stale.ts\nexport const stale = true;");
+    expect(injected).toContain("```src/stale.tsx\nexport const similarlyNamedFresh = true;");
+    expect(injected).toContain("```src/fresh.ts\nexport const fresh = true;");
+  });
+
+  it("preserves v3 injection behavior when no freshness result is provided", () => {
+    const prompt = "Implement task.";
+    const workingSetCapsule = capsule({
+      content: `## Working Set
+
+### Source Snapshots
+
+\`\`\`src/stale.ts
+export const stale = true;
+\`\`\`
+`,
+    });
+
+    expect(applyContextCapsulePrefix(prompt, workingSetCapsule)).toBe(
+      `${renderContextCapsulePrefix(workingSetCapsule)}${prompt}`,
+    );
   });
 });

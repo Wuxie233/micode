@@ -61,7 +61,9 @@ describe("executor boundary-first context-brief propagation", () => {
 
   describe("<rules> additions", () => {
     it("requires the 3 fields inside <context-brief><confirmed> on every implementer/reviewer spawn", () => {
-      expect(prompt).toMatch(/Every spawn_agent call to implementer-\*\/reviewer MUST include the 3 philosophy fields/u);
+      expect(prompt).toMatch(
+        /Every spawn_agent call to implementer-\*\/reviewer MUST include the 3 philosophy fields/u,
+      );
     });
   });
 

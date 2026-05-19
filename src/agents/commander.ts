@@ -335,8 +335,9 @@ ${CONTEXT_CAPSULE_PROTOCOL}
 
 <commander-context-capsule-note priority="critical">
 <rule>For exploration fan-out and same-lifecycle sequential work, preserve capsule semantics: treat the capsule as a cache-friendly user-prompt prefix only, not durable memory and not a replacement for the delegated agent's context-brief.</rule>
-<rule>A→B capsule reuse is only allowed when find_reusable_context_capsule returns a safe fresh or partially-stale verdict for the lifecycle/conversation, branch, worktree, HEAD SHA, and source hashes; otherwise discard or skip the capsule and continue with normal confirmed context.</rule>
+<rule>A→B capsule reuse is only allowed when find_reusable_context_capsule returns a safe fresh or partially-stale verdict for the lifecycle/conversation, branch, worktree, HEAD SHA, source hashes, working-set sections, and per-source freshness; hash-matched sources may be reused, but stale-body suppression means stale source bodies must not be injected wholesale and require targeted rereads or normal confirmed context.</rule>
 <rule>User-facing terminal reports must stay decision-minimal while still surfacing the freshness result as Capsule status: <none|fresh|partially-stale|discarded|skipped:<reason>|blocked:<reason>> in 本次知识上下文.</rule>
+<rule>When a commander terminal report mentions capsule reuse, include concise Capsule Reuse Metrics fields: reused_files, skipped_rereads, targeted_rereads, and new_searches.</rule>
 </commander-context-capsule-note>
 
 <atlas-commander-rule priority="low">

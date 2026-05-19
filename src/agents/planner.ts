@@ -11,6 +11,7 @@
 import type { AgentConfig } from "@opencode-ai/sdk";
 
 import { ATLAS_MENTAL_MODEL_PROTOCOL } from "./atlas-mental-model";
+import { CONTEXT_CAPSULE_PROTOCOL } from "./context-capsule-protocol";
 import { PROJECT_MEMORY_PROTOCOL } from "./project-memory-protocol";
 
 export const plannerAgent: AgentConfig = {
@@ -165,6 +166,8 @@ When design is silent on implementation details, make confident decisions:
 </project-memory>
 
 ${ATLAS_MENTAL_MODEL_PROTOCOL}
+
+${CONTEXT_CAPSULE_PROTOCOL}
 
 ${PROJECT_MEMORY_PROTOCOL}
 

@@ -1,17 +1,24 @@
 import { describe, expect, it } from "bun:test";
 import {
+  CAPSULE_FRESHNESS_EVIDENCE_VALUES,
+  CAPSULE_SOURCE_KINDS,
   CAPSULE_STATUSES,
   type CapsuleFreshnessStatus,
   type ContextCapsuleBuildInput,
   type ContextCapsuleFreshnessInput,
   type ContextCapsuleFrontmatter,
+  type ContextCapsuleReuseMetrics,
+  type ContextCapsuleSource,
   DISPATCH_KINDS,
   type DispatchKind,
   GENERATOR_AGENTS,
   type GeneratorAgent,
+  isCapsuleFreshnessEvidence,
+  isCapsuleSourceKind,
   isCapsuleStatus,
   isDispatchKind,
   isGeneratorAgent,
+  type WorkingSetSourceSnapshot,
 } from "@/agents/context-capsule/types";
 
 describe("context capsule types", () => {
@@ -119,5 +126,78 @@ describe("v2 frontmatter fields", () => {
       },
     };
     expect(input.expectedConversationAnchor).toBe("anchor-abc");
+  });
+});
+
+describe("ContextCapsule v4 working-set types", () => {
+  it("exposes CAPSULE_SOURCE_KINDS = full | excerpt", () => {
+    expect([...CAPSULE_SOURCE_KINDS].sort()).toEqual(["excerpt", "full"]);
+  });
+
+  it("exposes CAPSULE_FRESHNESS_EVIDENCE_VALUES with 4 entries", () => {
+    expect([...CAPSULE_FRESHNESS_EVIDENCE_VALUES].sort()).toEqual([
+      "hash-matched",
+      "hash-mismatch",
+      "missing",
+      "unknown",
+    ]);
+  });
+
+  it("isCapsuleSourceKind narrows valid string", () => {
+    expect(isCapsuleSourceKind("full")).toBe(true);
+    expect(isCapsuleSourceKind("excerpt")).toBe(true);
+    expect(isCapsuleSourceKind("partial")).toBe(false);
+  });
+
+  it("isCapsuleFreshnessEvidence narrows valid string", () => {
+    expect(isCapsuleFreshnessEvidence("hash-matched")).toBe(true);
+    expect(isCapsuleFreshnessEvidence("missing")).toBe(true);
+    expect(isCapsuleFreshnessEvidence("stale")).toBe(false);
+  });
+
+  it("ContextCapsuleSource v3 input remains assignable to v4 (back-compat)", () => {
+    const v3: ContextCapsuleSource = { path: "src/a.ts", content: "x" };
+    // Should compile cleanly. Sanity field access only:
+    expect(v3.path).toBe("src/a.ts");
+  });
+
+  it("WorkingSetSourceSnapshot accepts excerpt with lineRange + summary", () => {
+    const snapshot: WorkingSetSourceSnapshot = {
+      path: "src/b.ts",
+      content: "function foo() {}",
+      kind: "excerpt",
+      lineRange: [10, 18],
+      summary: "exports foo() factory",
+    };
+    expect(snapshot.kind).toBe("excerpt");
+    expect(snapshot.lineRange).toEqual([10, 18]);
+  });
+
+  it("ContextCapsuleBuildInput accepts priorQueries / doNotRepeat / rejectedHypotheses", () => {
+    const input: ContextCapsuleBuildInput = {
+      topic: "x",
+      lifecycleIssue: 1,
+      branch: "main",
+      headSha: "abc",
+      worktree: "/w",
+      sourceFiles: [],
+      confirmedFacts: [],
+      priorQueries: ["searched foo handler"],
+      doNotRepeat: ["do not re-grep auth middleware"],
+      rejectedHypotheses: ["thought bug was in router; ruled out"],
+    };
+    expect(input.priorQueries?.[0]).toBe("searched foo handler");
+    expect(input.doNotRepeat?.length).toBe(1);
+    expect(input.rejectedHypotheses?.length).toBe(1);
+  });
+
+  it("ContextCapsuleReuseMetrics has the four design-mandated fields", () => {
+    const metrics: ContextCapsuleReuseMetrics = {
+      reusedFiles: ["a.ts"],
+      skippedRereads: ["a.ts"],
+      targetedRereads: ["b.ts"],
+      newSearches: ["grep new-thing"],
+    };
+    expect(Object.keys(metrics).sort()).toEqual(["newSearches", "reusedFiles", "skippedRereads", "targetedRereads"]);
   });
 });

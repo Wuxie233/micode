@@ -4,11 +4,13 @@ import { $ } from "bun";
 
 import { buildContextCapsule } from "@/agents/context-capsule/builder";
 import { resolveConversationAnchor } from "@/agents/context-capsule/conversation";
-import type { BuildContextCapsuleResult } from "@/agents/context-capsule/types";
+import type { BuildContextCapsuleResult, WorkingSetSourceSnapshot } from "@/agents/context-capsule/types";
 import { extractErrorMessage } from "@/utils/errors";
 import { type BuildContextCapsuleArgs, buildContextCapsuleArgs } from "./args";
 
 type ExtendedToolContext = ToolContext & { readonly sessionID?: string };
+
+type BuildSourceFileInput = NonNullable<BuildContextCapsuleArgs["source_files"]>[number];
 
 interface GitEnvironment {
   readonly branch: string;
@@ -65,6 +67,21 @@ function formatBuildResult(result: BuildContextCapsuleResult): string {
   ].join("\n");
 }
 
+function normalizeLineRange(lineRange: BuildSourceFileInput["line_range"]): readonly [number, number] | undefined {
+  if (!lineRange || lineRange.length !== 2) return undefined;
+  return [lineRange[0], lineRange[1]];
+}
+
+function mapSourceFiles(sourceFiles: BuildContextCapsuleArgs["source_files"]): WorkingSetSourceSnapshot[] {
+  return (sourceFiles ?? []).map((source) => ({
+    path: source.path,
+    content: source.content,
+    kind: source.kind,
+    lineRange: normalizeLineRange(source.line_range),
+    summary: source.summary,
+  }));
+}
+
 export function createBuildContextCapsuleTool(ctx: PluginInput): { build_context_capsule: ToolDefinition } {
   const build_context_capsule = tool({
     description: DESCRIPTION,
@@ -81,8 +98,11 @@ export function createBuildContextCapsuleTool(ctx: PluginInput): { build_context
           branch: git.branch,
           headSha: git.headSha,
           worktree: git.worktree,
-          sourceFiles: input.source_files ?? [],
+          sourceFiles: mapSourceFiles(input.source_files),
           confirmedFacts: input.confirmed_facts ?? [],
+          priorQueries: input.prior_queries,
+          doNotRepeat: input.do_not_repeat,
+          rejectedHypotheses: input.rejected_hypotheses,
           conversationAnchor: resolveConversationAnchor((toolCtx as ExtendedToolContext).sessionID),
           generatedBy: input.generated_by ?? null,
           dispatchKind: input.dispatch_kind ?? null,

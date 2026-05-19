@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { assertCapsuleSafe, findCapsuleSecret } from "@/agents/context-capsule/redact";
+import { assertCapsuleSafe, assertCapsuleSafeStrings, findCapsuleSecret } from "@/agents/context-capsule/redact";
 
 describe("context capsule redaction safety", () => {
   it("allows clean capsule text", () => {
@@ -28,6 +28,27 @@ describe("context capsule redaction safety", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.match.reason).toBe("generic_secret");
+      expect(result.match.index).toBe(0);
+    }
+  });
+
+  it("allows clean string arrays with scope", () => {
+    expect(assertCapsuleSafeStrings(["grep handler", "do not re-read auth"], "workingSet.priorQueries")).toEqual({
+      ok: true,
+    });
+  });
+
+  it("flags the first unsafe scoped string with index and reason", () => {
+    const result = assertCapsuleSafeStrings(
+      ["safe note", "Authorization: Bearer abc123", "OPENAI_API_KEY=sk-example-value"],
+      "workingSet.doNotRepeat",
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.scope).toBe("workingSet.doNotRepeat");
+      expect(result.index).toBe(1);
+      expect(result.reason).toBe("authorization_header");
       expect(result.match.index).toBe(0);
     }
   });

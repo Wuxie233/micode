@@ -93,6 +93,7 @@ function expectFreshReuse(
   ).toEqual({
     status: "fresh",
     reasons: [],
+    sourceFreshness: [{ path: sourcePath, evidence: "hash-matched" }],
     staleSourceFiles: [],
   });
 

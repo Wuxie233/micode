@@ -4,5 +4,6 @@ export * from "./format";
 export * from "./freshness";
 export * from "./injector";
 export * from "./redact";
+export * from "./size-guard";
 export * from "./store";
 export * from "./types";

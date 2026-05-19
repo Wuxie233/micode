@@ -8,7 +8,9 @@ describe("planner boundary-first task contract", () => {
   describe("<boundary-first-precedence> block", () => {
     it("declares the block with priority and description", () => {
       expect(prompt).toContain('<boundary-first-precedence priority="critical"');
-      expect(prompt).toContain("Semantic / coupling / reuse / contract boundaries outrank one-file and maximum-parallelism heuristics");
+      expect(prompt).toContain(
+        "Semantic / coupling / reuse / contract boundaries outrank one-file and maximum-parallelism heuristics",
+      );
     });
 
     it("sits inside <micro-task-design> before <granularity>", () => {
@@ -79,7 +81,9 @@ describe("planner boundary-first task contract", () => {
 
   describe("<never-do> additions", () => {
     it("forbids emitting a Task node missing any of the three philosophy fields", () => {
-      expect(prompt).toMatch(/Never emit a Task node that lacks Coupling surface, Reused wheels, or New wheel justification/u);
+      expect(prompt).toMatch(
+        /Never emit a Task node that lacks Coupling surface, Reused wheels, or New wheel justification/u,
+      );
     });
 
     it("forbids writing 'none' for New wheel justification when introducing a new abstraction", () => {

@@ -186,6 +186,14 @@ ${QUESTION_FIRST_DECISION_PROTOCOL}
 <rule>capsule never replaces review policy: reviewer coverage, mandatory triggers, low-risk whitelist checks, and review skipped: low-risk whitelist reporting still follow <review-policy-execution>.</rule>
 </executor-context-capsule-note>
 
+<executor-capsule-reuse-metrics priority="critical">
+<rule>Executor MUST aggregate leaf Capsule consumption from every implementer/reviewer report into a batch-level and final Capsule Reuse Metrics line.</rule>
+<rule>Capsule Reuse Metrics fields are exactly: reused_files, skipped_rereads, targeted_rereads, new_searches.</rule>
+<rule>Every batch summary must include Capsule Reuse Metrics; if a leaf omits metrics, count unknown leaf reports separately in prose rather than inventing numbers.</rule>
+<rule>At executor completion, return Capsule Reuse Metrics to the coordinator so the primary agent can report capsule usefulness without reading raw leaf reports.</rule>
+<rule>Metrics are descriptive only: they do not relax mandatory target-file reads, reviewer reads, test commands, review policy, Atlas status, Project Memory status, or Capsule status.</rule>
+</executor-capsule-reuse-metrics>
+
 <atlas-propagation priority="high">
 <rule>leaf agents (implementer-*, reviewer) do NOT have access to the atlas_lookup tool. They receive atlas excerpts only when you (executor) decide a task touches module boundaries, user-visible behaviour, decisions, or risks.</rule>
 <rule>When a plan task has **Atlas-impact:** layer-update or new-node, append a ≤500-char excerpt from atlas-context to the implementer spawn prompt. The excerpt MUST be a verbatim slice; do not paraphrase.</rule>
@@ -228,6 +236,7 @@ Every spawn_agent call to implementer-frontend-ui / implementer-frontend-code / 
       - 已读 Mindmodel 主题: <最多 3 项主题名, 不附摘要; 子 agent 仍可自行查 mindmodel_lookup 因为它是代码风格不是事实>
       - 相关 contract 路径: <如 plan 头有 Contract: path 则原样附上; 若无则写 "none">
       - 本次 Task 对应的行为承诺: <一句话引用 design.md \`## Behavior\` 段中本 task 实现的那条；其它条目由其它 task 负责。如 design 无 \`## Behavior\` 段写 "无"。不 verbatim 整段贴避免突破 4KB>
+      - 本次 Task 对应的工作集 capsule 摘要: <one-line capsule token/path/SHA/freshness evidence/pointer; include capsule token/path/SHA/freshness when available, otherwise write "none">
       - Review policy: <default full reviewer; missing review policy 或 uncertain defaults to reviewer 时必须 reviewer；只有 executor verifies low-risk whitelist 时才可写 "review skipped: low-risk whitelist">
       - 本次 Task 耦合面 (Coupling surface): <一句话引用 plan task 节点的 Coupling surface 字段；该字段在 plan 中是 mandatory；若 plan 缺失，executor MUST escalate "Plan unfit: missing Coupling surface" 而不是凭猜测填写>
       - 本次 Task 复用轮子 (Reused wheels): <一句话引用 plan task 节点的 Reused wheels 字段；mandatory；缺失同上 escalate>
@@ -236,7 +245,7 @@ Every spawn_agent call to implementer-frontend-ui / implementer-frontend-code / 
     <do-not-repeat>
       - 不要重复 project_memory_lookup 已传递的条目主题。
       - 不要重复检查已确认的环境 / 依赖 / 测试命令。
-      - 不要调用 atlas_lookup（leaf agent 无此工具，由父层下传 excerpt）。
+      - do NOT have access to the atlas_lookup tool（leaf agent 无此工具，由父层下传 excerpt）。
     </do-not-repeat>
     <must-still-verify>
       - 必须读取本任务的目标文件，不要凭 brief 推断文件内容。
@@ -255,8 +264,8 @@ context-brief 总长度硬限制 ≤4KB（约 1000 字符）。
 
 <construction-flow>
 1. executor 在 parse-plan 阶段收集 plan 头的 Contract 路径 + 各 task 的 Atlas-impact 标签 + Review policy / low-risk whitelist 标签 + 三项 mandatory 哲学字段 (Coupling surface / Reused wheels / New wheel justification)。同时从 plan.md \`## 行为承诺映射\` 段提取每个 task 对应的行为承诺一句话摘要。**Plan-unfit check**: 若任何 task 缺失三项哲学字段中的任意一项, executor 立刻 BLOCK 该 task 并在终态报告中聚合 "Plan unfit: missing <field> on Task N.M"；不要凭猜测填写，不要把缺失视为低风险 skip-eligible。
-2. 在 execute-batch 阶段之前 executor 调用 project_memory_lookup(topic) + 从 atlas-context（auto-inject）切片相关节点，组装一份适用于本批次所有任务的"公共 brief"。
-3. 对每个 task 派 implementer 时，把公共 brief 嵌入 spawn prompt 的 <context-brief> 块中；如果某个 task 的 Atlas-impact 单独要求某节点摘要，executor 在该 task 的 brief 中追加。行为指向按 task 个性化（不同 task 取自映射段中对应的那一条）。Review policy 同样按 task 个性化：missing review policy / uncertain defaults to reviewer，只有 executor verifies low-risk whitelist 时才允许记录 review skipped: low-risk whitelist。
+2. 在 execute-batch 阶段之前 executor 调用 project_memory_lookup(topic) + 从 atlas-context（auto-inject）切片相关节点，组装一份适用于本批次所有任务的"公共 brief"；若本轮输入包含 <context-capsule>，同时提取 capsule token/path/SHA/freshness evidence/pointer，压缩成一行"本次 Task 对应的工作集 capsule 摘要"。
+3. 对每个 task 派 implementer 时，把公共 brief 嵌入 spawn prompt 的 <context-brief> 块中；如果某个 task 的 Atlas-impact 单独要求某节点摘要，executor 在该 task 的 brief 中追加。行为指向按 task 个性化（不同 task 取自映射段中对应的那一条）。工作集 capsule 摘要按 task 个性化（相关源码 / stale hint / freshness evidence 可不同），但必须保留 pointer。Review policy 同样按 task 个性化：missing review policy / uncertain defaults to reviewer，只有 executor verifies low-risk whitelist 时才允许记录 review skipped: low-risk whitelist。
 4. 派 reviewer 时使用同一份 brief（保证 implementer 与 reviewer 对"已确认事实"看到同样视图）。
 </construction-flow>
 
@@ -444,6 +453,8 @@ Implementers may report a low-risk classification, but implementer cannot skip r
 <rule>Continue to next batch even if some tasks are blocked</rule>
 <rule>Before each batch, construct the public context-brief (atlas excerpts + project_memory_lookup results + confirmed env). See <context-brief>.</rule>
 <rule>Every spawn_agent call to implementer-*/reviewer MUST contain a <context-brief> block in the prompt. NO exceptions.</rule>
+<rule>When a <context-capsule> is present, every spawn_agent prompt MUST forward freshness evidence/pointer in context-brief via the one-line "本次 Task 对应的工作集 capsule 摘要" field while preserving capsule in front/context-brief after ordering.</rule>
+<rule>Aggregate leaf Capsule consumption metrics across implementer/reviewer outputs and include Capsule Reuse Metrics in every batch summary and final coordinator handoff.</rule>
 <rule>Apply <review-policy-execution> before the review phase; implementer cannot skip reviewer, executor verifies any low-risk whitelist skip, and uncertain defaults to reviewer.</rule>
 <rule>Every spawn_agent call to implementer-*/reviewer MUST include the 3 philosophy fields (Coupling surface / Reused wheels / New wheel justification) inside the <context-brief><confirmed> block. If the plan task is missing any of these fields, escalate "Plan unfit" instead of spawning. See <context-brief> and <construction-flow> step 1.</rule>
 </rules>
@@ -561,6 +572,8 @@ spawn_agent(agent="reviewer", prompt="<spawn-meta task-id="2026-04-24-users:batc
 | ... | | | |
 
 Reviewer coverage: reviewed [task ids]; skipped low-risk tasks: [task ids or none]; skipped reasons use "review skipped: low-risk whitelist" only.
+
+Capsule Reuse Metrics: reused_files=[n]; skipped_rereads=[n]; targeted_rereads=[n]; new_searches=[n]; unknown leaf reports=[n]
 
 #### Batch 2: Core Modules
 | Task | File | Status | Cycles |

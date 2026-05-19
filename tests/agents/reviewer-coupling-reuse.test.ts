@@ -3,8 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { reviewerAgent } from "@/agents/reviewer";
 
 const PROMPT = reviewerAgent.prompt ?? "";
-const COUPLING_REUSE_REVIEW =
-  PROMPT.match(/<coupling-reuse-review[\s\S]*?<\/coupling-reuse-review>/)?.[0] ?? "";
+const COUPLING_REUSE_REVIEW = PROMPT.match(/<coupling-reuse-review[\s\S]*?<\/coupling-reuse-review>/)?.[0] ?? "";
 const FINAL_MARKER_RULE = PROMPT.match(/<final-marker-rule[\s\S]*?<\/final-marker-rule>/)?.[0] ?? "";
 
 describe("reviewer coupling-reuse prompt contract", () => {
@@ -26,18 +25,10 @@ describe("reviewer coupling-reuse prompt contract", () => {
   it("fails closed when boundary-first task fields are missing or violated", () => {
     const rules = [...COUPLING_REUSE_REVIEW.matchAll(/<rule>([\s\S]*?)<\/rule>/g)].map(([, rule]) => rule);
 
-    expect(
-      rules.some((rule) => rule.includes("surface-crossed") && rule.includes("CHANGES REQUESTED")),
-    ).toBe(true);
-    expect(
-      rules.some((rule) => rule.includes("wheel-bypassed") && rule.includes("CHANGES REQUESTED")),
-    ).toBe(true);
-    expect(
-      rules.some((rule) => rule.includes("undeclared-wheel") && rule.includes("CHANGES REQUESTED")),
-    ).toBe(true);
-    expect(
-      rules.some((rule) => rule.includes("plan-unfit") && rule.includes("CHANGES REQUESTED")),
-    ).toBe(true);
+    expect(rules.some((rule) => rule.includes("surface-crossed") && rule.includes("CHANGES REQUESTED"))).toBe(true);
+    expect(rules.some((rule) => rule.includes("wheel-bypassed") && rule.includes("CHANGES REQUESTED"))).toBe(true);
+    expect(rules.some((rule) => rule.includes("undeclared-wheel") && rule.includes("CHANGES REQUESTED"))).toBe(true);
+    expect(rules.some((rule) => rule.includes("plan-unfit") && rule.includes("CHANGES REQUESTED"))).toBe(true);
   });
 
   it("keeps the coupling-reuse review compatible with the final verdict marker invariant", () => {

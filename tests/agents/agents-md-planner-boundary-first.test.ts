@@ -5,7 +5,7 @@ import { join } from "node:path";
 const AGENTS_MD = readFileSync(join(__dirname, "..", "..", "AGENTS.md"), "utf-8");
 
 const PLANNER_BOUNDARY_SECTION =
-  AGENTS_MD.match(/^## Planner Boundary-First Task Contract[\s\S]*?(?=^## |\Z)/m)?.[0] ?? "";
+  AGENTS_MD.match(/^## Planner Boundary-First Task Contract[\s\S]*?(?=^## |Z)/m)?.[0] ?? "";
 
 describe("project AGENTS.md: Planner Boundary-First Task Contract section", () => {
   it("contains the canonical section heading", () => {

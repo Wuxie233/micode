@@ -1,6 +1,6 @@
-export const CONTEXT_CAPSULE_PROTOCOL = `<context-capsule-protocol priority="critical" description="Immutable hot-path context prefix for subagent prompt cache reuse">
+export const CONTEXT_CAPSULE_PROTOCOL = `<context-capsule-protocol priority="critical" description="Agent-driven working-set context capsule reuse">
 <purpose>
-The Context Capsule is an immutable, short-lived hot-path artifact that carries already-read and already-confirmed facts into subagent user prompts. It is not durable knowledge, not Project Memory, not Atlas, not a replacement for context-brief, and not a live subagent session fork.
+The Context Capsule is an immutable, short-lived working-set artifact that carries already-read and already-confirmed facts into subagent user prompts so agents can reuse context deliberately. It is not durable knowledge, not Project Memory, not Atlas, not a replacement for context-brief, and not a live subagent session fork.
 </purpose>
 
 <injection-contract>
@@ -11,11 +11,19 @@ The Context Capsule is an immutable, short-lived hot-path artifact that carries 
 </injection-contract>
 
 <dispatch-trigger>
-- Capsule lookup and generation are required on v2 dispatch paths: 派遣前查找+复用、派遣后生成.
+- Capsule lookup and generation are required on v2 dispatch paths: find-before/build-after dispatch, 派遣前查找+复用、派遣后生成.
 - Covered dispatch triggers are parallel-fanout, single-subagent, and executor-direct.
 - Before dispatch, call \`find_reusable_context_capsule\` to locate a fresh capsule that can be reused for the current trigger.
 - After dispatch, call \`build_context_capsule\` to create an immutable new capsule file for future workers instead of mutating an existing capsule.
+- If no capsule is available, stale, or blocked by safety checks, continue with normal context gathering; no capsule fallback is not an error.
 </dispatch-trigger>
+
+<working-set-payload>
+- Capsule content should summarize source snapshots, stable source paths, source hashes, prior targeted reads, prior searches, prior Atlas/Project Memory/Mindmodel queries, do-not-repeat hints, rejected hypotheses, stale hints, and confirmed facts.
+- Capsule source snapshots are compact summaries plus hashes; do not store stale full bodies or large copied file contents.
+- Stale hints must explain what may need targeted reread, not instruct workers to trust stale content.
+- Rejected hypotheses are included only to prevent repeated investigation; they are not facts and must remain clearly labeled.
+</working-set-payload>
 
 <reuse-boundary>
 - Tier-1 reuse key is conversation_anchor.
@@ -27,6 +35,16 @@ The Context Capsule is an immutable, short-lived hot-path artifact that carries 
 - Freshness result must be surfaced as Capsule status: <none|fresh|partially-stale|discarded|skipped:<reason>|blocked:<reason>>.
 </reuse-boundary>
 
+<agent-driven-reuse>
+- Reuse is agent-driven, not rigid tool automation: agents decide whether a capsule is sufficient for a specific task and must still satisfy task-specific verification rules.
+- Read-only analysis MAY skip an exact reread when the capsule has a hash-matched source snapshot that is sufficient for the requested question.
+- Mutation implementers MUST targeted-read the exact target file before editing, even when the capsule is fresh.
+- Reviewers MUST targeted-read changed files, tests, contracts, and any behavior/commitment source needed for review before approving.
+- Any stale, partial, missing, or hash-mismatched source requires targeted reread before relying on that source.
+- A partially-stale capsule requires targeted reread of only the affected source files; it must not trigger a full working-set rescan.
+- New broad searches should be avoided when prior queries already answer the question, but new_searches are appropriate for uncovered scope or stale hints.
+</agent-driven-reuse>
+
 <safety-boundary>
 - Secret filtering is mandatory before writing any capsule file.
 - Do not write Authorization headers, tokens, private URLs, .env style values, raw logs, or credentials into a capsule.
@@ -34,4 +52,9 @@ The Context Capsule is an immutable, short-lived hot-path artifact that carries 
 - The worker still must read its own target files before editing or reviewing. Capsule facts are a warm start, not the final evidence source.
 - Do not extend resume_subagent, do not fork live sessions, and do not change lifecycle recovery semantics for capsule reuse.
 </safety-boundary>
+
+<terminal-reporting>
+- Terminal reports that consumed a capsule should include capsule consumption metrics: reused_files, skipped_rereads, targeted_rereads, and new_searches.
+- Metrics are descriptive and local to the task; they do not replace test output, reviewer findings, Atlas status, Project Memory status, or Capsule status.
+</terminal-reporting>
 </context-capsule-protocol>`;

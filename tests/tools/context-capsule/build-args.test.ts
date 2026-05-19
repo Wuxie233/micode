@@ -57,3 +57,41 @@ describe("buildContextCapsuleArgs runtime schema", () => {
     expect(schema.safeParse({ ...validArgs, source_files: [{ content: "content" }] }).success).toBe(false);
   });
 });
+
+describe("buildContextCapsuleArgs v4 working-set fields", () => {
+  it("accepts prior_queries / do_not_repeat / rejected_hypotheses", () => {
+    const parsed = schema.parse({
+      topic: "t",
+      prior_queries: ["grep foo"],
+      do_not_repeat: ["skip bar"],
+      rejected_hypotheses: ["not in baz"],
+    });
+    expect(parsed.prior_queries?.[0]).toBe("grep foo");
+    expect(parsed.do_not_repeat?.[0]).toBe("skip bar");
+    expect(parsed.rejected_hypotheses?.[0]).toBe("not in baz");
+  });
+
+  it("accepts extended source_files with kind / line_range / summary", () => {
+    const parsed = schema.parse({
+      topic: "t",
+      source_files: [{ path: "a.ts", content: "x", kind: "excerpt", line_range: [1, 10], summary: "head" }],
+    });
+    expect(parsed.source_files?.[0]?.kind).toBe("excerpt");
+    expect(parsed.source_files?.[0]?.line_range).toEqual([1, 10]);
+    expect(parsed.source_files?.[0]?.summary).toBe("head");
+    expect(
+      schema.safeParse({ topic: "t", source_files: [{ path: "a.ts", content: "x", kind: "partial" }] }).success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({ topic: "t", source_files: [{ path: "a.ts", content: "x", line_range: [1] }] }).success,
+    ).toBe(false);
+  });
+
+  it("still accepts v3-style source_files without new fields", () => {
+    const parsed = schema.parse({
+      topic: "t",
+      source_files: [{ path: "a.ts", content: "x" }],
+    });
+    expect(parsed.source_files?.[0]?.path).toBe("a.ts");
+  });
+});

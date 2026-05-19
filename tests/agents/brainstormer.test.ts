@@ -276,4 +276,28 @@ describe("brainstormer Chinese intent classification", () => {
     expect(body).toContain("explicit bounded exception");
     expect(body).toMatch(/agent routing|tool permissions|lifecycle rules|runtime boot registration/);
   });
+
+  it("documents working-set capsule reuse and reuse metrics for brainstormer dispatches", () => {
+    const src = brainstormerSource();
+    const block = src.match(/<brainstormer-context-capsule-note[\s\S]*?<\/brainstormer-context-capsule-note>/);
+    expect(block).not.toBeNull();
+    const body = block?.[0] ?? "";
+
+    expect(body).toContain("source snapshots");
+    expect(body).toContain("prior queries");
+    expect(body).toContain("do-not-repeat");
+    expect(body).toContain("rejected hypotheses");
+    expect(body).toContain("stale hints");
+    expect(body).toContain("per-source freshness");
+    expect(body).toContain("hash-matched");
+    expect(body).toContain("read-only skip");
+    expect(body).toContain("targeted reread");
+    expect(body).toContain("never inject stale full bodies");
+    expect(body).toContain("find_reusable_context_capsule");
+    expect(body).toContain("Capsule Reuse Metrics");
+    expect(body).toContain("reused_files");
+    expect(body).toContain("skipped_rereads");
+    expect(body).toContain("targeted_rereads");
+    expect(body).toContain("new_searches");
+  });
 });
