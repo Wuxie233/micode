@@ -154,7 +154,7 @@ describe("context capsule builder", () => {
 
     it("downgrades oversized source snapshots to excerpts and routes warnings", () => {
       const worktree = makeTempDir();
-      const big = "y".repeat(80 * 1024);
+      const big = "y".repeat(600 * 1024);
       const result = buildContextCapsule({
         topic: "Working Set Excerpt",
         lifecycleIssue: 101,

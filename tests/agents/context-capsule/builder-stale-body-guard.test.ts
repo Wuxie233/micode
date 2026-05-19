@@ -30,7 +30,7 @@ describe("context capsule stale-body guard", () => {
       createdAt: new Date("2026-05-19T00:00:00.000Z"),
       confirmedFacts: [],
       sourceFiles: [
-        { path: "src/kept.ts", content: "k".repeat(65_000) },
+        { path: "src/kept.ts", content: "k".repeat(508_000) },
         { path: "src/dropped.ts", content: "x".repeat(100_000), summary: "dropped source" },
       ],
     });
@@ -56,7 +56,7 @@ describe("context capsule stale-body guard", () => {
       createdAt: new Date("2026-05-19T00:00:00.000Z"),
       confirmedFacts: [],
       sourceFiles: [
-        { path: "src/reused.ts", content: "a".repeat(65_000), summary: "fresh body" },
+        { path: "src/reused.ts", content: "a".repeat(508_000), summary: "fresh body" },
         { path: "src/reused.ts", content: "b".repeat(100_000), summary: "stale body" },
       ],
     });

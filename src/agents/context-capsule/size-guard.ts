@@ -1,8 +1,12 @@
 import type { CapsuleSourceKind } from "./types";
 
-export const DEFAULT_CAPSULE_SOURCE_BUDGET_BYTES = 65536;
-const HEAD_BYTES = 1024;
-const TAIL_BYTES = 1024;
+const BYTES_PER_KIB = Number("1024");
+const DEFAULT_CAPSULE_SOURCE_BUDGET_KIB = Number("512");
+const EXCERPT_WINDOW_KIB = Number("8");
+
+export const DEFAULT_CAPSULE_SOURCE_BUDGET_BYTES = DEFAULT_CAPSULE_SOURCE_BUDGET_KIB * BYTES_PER_KIB;
+const HEAD_BYTES = EXCERPT_WINDOW_KIB * BYTES_PER_KIB;
+const TAIL_BYTES = EXCERPT_WINDOW_KIB * BYTES_PER_KIB;
 const TRUNCATION_MARKER = "\n// … (truncated by capsule size guard) …\n";
 
 export interface CapsuleSizeGuardInput {

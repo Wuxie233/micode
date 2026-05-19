@@ -6,8 +6,8 @@ import {
 } from "@/agents/context-capsule/size-guard";
 
 describe("applyCapsuleSizeGuard", () => {
-  it("default budget is 64 KiB", () => {
-    expect(DEFAULT_CAPSULE_SOURCE_BUDGET_BYTES).toBe(65536);
+  it("default budget is 512 KiB", () => {
+    expect(DEFAULT_CAPSULE_SOURCE_BUDGET_BYTES).toBe(512 * 1024);
   });
 
   it("keeps all small sources as full", () => {
@@ -22,13 +22,14 @@ describe("applyCapsuleSizeGuard", () => {
   });
 
   it("downgrades oversized file to excerpt with head/tail and truncation marker", () => {
-    const big = "x".repeat(8 * 1024); // 8 KiB
+    const big = "x".repeat(24 * 1024); // 24 KiB
     const result = applyCapsuleSizeGuard({
       sources: [{ path: "big.ts", content: big }],
-      budgetBytes: 4 * 1024,
+      budgetBytes: 20 * 1024,
     });
     expect(result.snapshots[0]?.kind).toBe("excerpt");
     expect(result.snapshots[0]?.content).toContain("(truncated by capsule size guard)");
+    expect(result.snapshots[0]?.content.length).toBeGreaterThan(16 * 1024);
     expect(result.warnings.some((w) => w.includes("big.ts"))).toBe(true);
   });
 
@@ -50,7 +51,7 @@ describe("applyCapsuleSizeGuard", () => {
         { path: "first.ts", content: big },
         { path: "second.ts", content: big },
       ],
-      budgetBytes: 65536,
+      budgetBytes: 64 * 1024,
     });
     // first.ts kept (full or excerpt), second.ts at minimum should be excerpt or hint
     expect(result.snapshots.find((s) => s.path === "first.ts")).toBeTruthy();
