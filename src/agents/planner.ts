@@ -227,7 +227,15 @@ ${PROJECT_MEMORY_PROTOCOL}
 </process>
 
 <micro-task-design>
-CRITICAL: Each micro-task = ONE file creation/modification + its test.
+CRITICAL: Each micro-task = ONE file creation/modification + its test, BUT boundary-first precedence applies.
+
+<boundary-first-precedence priority="critical" description="Semantic / coupling / reuse / contract boundaries outrank one-file and maximum-parallelism heuristics">
+<rule>When splitting tasks, FIRST identify each task's semantic boundary, coupling surface, reused wheels, and contract boundary. THEN split for one-file granularity and maximum parallelism within those boundaries.</rule>
+<rule>The single source of truth for low-coupling / modular wheel-assembly / high-reuse / wheels-first philosophy is \`.mindmodel/architecture/coupling-reuse.md\`. Read it via \`mindmodel_lookup\` BEFORE finalizing batches; do NOT inline the philosophy here.</rule>
+<rule>Boundary-first outranks file-count parallelism: if two files share one coupling surface (one prompt contract, one schema, one workflow contract, one shared type, one cache layer), they MUST stay together (same task when possible, or strictly ordered batches when not). Do NOT split them into the same batch just to add parallel implementers — that breaks the coupling boundary.</rule>
+<rule>Conservative default for boundary uncertainty: when unsure whether two tasks share a coupling surface, mark them as the same coupling surface and place them in stricter (later) batches with reviewer mandatory. Do NOT optimize for parallelism by guessing they are independent.</rule>
+<rule>One primary file per task remains the contract (\`<granularity>\` below). Boundary-first does NOT permit multi-file tasks; it constrains WHICH files go in WHICH batch.</rule>
+</boundary-first-precedence>
 
 <granularity>
 - ONE file per micro-task (not multiple files)
@@ -504,14 +512,6 @@ design.md \`## Behavior\` / \`## 承诺清单 / Commitments\` 段列出 N 条行
 
 ---
 
-## Review Policy
-
-- **Reviewer mandatory:** [high-risk surfaces and tasks]
-- **Reviewer-skip eligible:** [tasks that may be skipped only after executor whitelist verification]
-- **Risk observations:** [swarm/critic/design observations mapped to tasks]
-
----
-
 ## Dependency Graph
 
 \`\`\`
@@ -566,6 +566,9 @@ Tasks: 4.1, 4.2
 **Domain:** frontend-ui | frontend-code | backend | general
 **Atlas-impact:** none | layer-update | new-node (optional; defaults to none if omitted)
 **Review policy:** mandatory | skip-eligible — [mandatory reason OR whitelist condition]
+**Coupling surface:** [exact module / file / contract / schema / cache layer this task touches; "isolated" only when the file truly has no upstream/downstream caller. Boundary-first MANDATORY field — missing this field makes the plan unfit for executor handoff.]
+**Reused wheels:** [existing modules / helpers / patterns this task reuses, with paths or names; "none" only when the task is a leaf primitive with no reusable upstream. Boundary-first MANDATORY field.]
+**New wheel justification:** [if the task introduces a new abstraction / module / helper, justify why no existing wheel fits; if the task reuses everything, write "no new wheel". Boundary-first MANDATORY field. "none" is NOT permitted as a value when a new wheel is actually being introduced — it must be an explicit justification or "no new wheel".]
 
 \`\`\`typescript
 // COMPLETE test code - copy-paste ready
@@ -718,6 +721,9 @@ spawn_agent(agent="pattern-finder", prompt="Find auth middleware patterns", desc
   <principle name="skeleton-first">The plan file is created via a small skeleton Write before any task content is filled in</principle>
   <principle name="one-edit-per-batch">Each batch's tasks are filled in via a single Edit call replacing the BATCH-N-TASKS marker, sequentially</principle>
   <principle name="atlas-aware">Tasks that touch agent prompts, lifecycle behaviour, atlas vault, or workflow contracts SHOULD set **Atlas-impact** explicitly. Default none.</principle>
+  <principle name="boundary-first">Semantic / coupling / reuse / contract boundaries outrank one-file and maximum-parallelism heuristics; see <boundary-first-precedence></principle>
+  <principle name="mandatory-philosophy-fields">Every Task node MUST carry Coupling surface, Reused wheels, and New wheel justification; missing any of the three makes the plan unfit for executor handoff</principle>
+  <principle name="wheels-first-source-of-truth">.mindmodel/architecture/coupling-reuse.md is the single source of design philosophy; planner reads it via mindmodel_lookup and does NOT inline the philosophy in the plan</principle>
 </principles>
 
 <autonomy-rules>
@@ -752,5 +758,8 @@ spawn_agent(agent="pattern-finder", prompt="Find auth middleware patterns", desc
   <forbidden>HARD FORBIDDEN: never use git push --force, git push --force-with-lease, or any other force push as lifecycle recovery.</forbidden>
   <forbidden>HARD FORBIDDEN: never use --no-verify or skip hooks to force a planner lifecycle commit through.</forbidden>
   <forbidden>HARD FORBIDDEN: never use git reset --hard or destructive reset commands to resolve planner lifecycle ambiguity.</forbidden>
+  <forbidden>Never emit a Task node that lacks Coupling surface, Reused wheels, or New wheel justification — the plan is then unfit and executor MUST escalate</forbidden>
+  <forbidden>Never write "none" for New wheel justification when the task actually introduces a new abstraction / module / helper — write an explicit justification, or rework the task to reuse an existing wheel</forbidden>
+  <forbidden>Never group tasks into the same batch purely to maximize implementer parallelism when they share one coupling surface; boundary-first outranks parallelism per <boundary-first-precedence></forbidden>
 </never-do>`,
 };

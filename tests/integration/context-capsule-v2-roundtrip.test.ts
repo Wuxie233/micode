@@ -78,6 +78,10 @@ describe("context capsule v2 roundtrip integration", () => {
     ).toEqual({
       status: "fresh",
       reasons: [],
+      sourceFreshness: [
+        { path: "src/agents/commander.ts", evidence: "hash-matched" },
+        { path: "src/agents/executor.ts", evidence: "hash-matched" },
+      ],
       staleSourceFiles: [],
     });
   });

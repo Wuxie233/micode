@@ -57,6 +57,10 @@ describe("context capsule A→B reuse integration", () => {
     ).toEqual({
       status: "fresh",
       reasons: [],
+      sourceFreshness: [
+        { path: "src/agents/executor.ts", evidence: "hash-matched" },
+        { path: "thoughts/shared/plans/issue-91-plan.md", evidence: "hash-matched" },
+      ],
       staleSourceFiles: [],
     });
   });
@@ -97,6 +101,10 @@ describe("context capsule A→B reuse integration", () => {
     ).toEqual({
       status: "partially-stale",
       reasons: ["head_sha_changed", "source_hashes_changed"],
+      sourceFreshness: [
+        { path: "src/agents/executor.ts", evidence: "hash-matched" },
+        { path: "thoughts/shared/plans/issue-91-plan.md", evidence: "hash-mismatch" },
+      ],
       staleSourceFiles: ["thoughts/shared/plans/issue-91-plan.md"],
     });
   });
@@ -129,6 +137,7 @@ describe("context capsule A→B reuse integration", () => {
     ).toEqual({
       status: "discarded",
       reasons: ["branch_mismatch"],
+      sourceFreshness: [{ path: "src/agents/executor.ts", evidence: "hash-matched" }],
       staleSourceFiles: [],
     });
   });
