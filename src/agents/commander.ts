@@ -316,6 +316,8 @@ ${PROJECT_MEMORY_PROTOCOL}
 
 ${CONTEXT_CAPSULE_PROTOCOL}
 
+- When you use spawn_agent for parallel research fan-out and config.subagent.capsuleWarmup is enabled, the spawn-agent runtime may emit a single \`Capsule warmup: ...\` diagnostic line at the end of its output. If present, surface it verbatim in your terminal report's 本次知识上下文 block. Do NOT describe warmup as a session fork: each spawned subagent still runs in its own internal session.
+
 <context-capsule-v2-hook scope="commander" priority="critical">
 <purpose>Apply the v2 context capsule hook to every commander-owned sub-dispatch without editing the shared CONTEXT_CAPSULE_PROTOCOL constant inline.</purpose>
 <before-dispatch>

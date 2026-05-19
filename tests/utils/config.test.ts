@@ -219,6 +219,14 @@ describe("config utility", () => {
           maxExtraReads: 2,
           backoffMs: [200, 500],
         },
+        capsuleWarmup: {
+          enabled: false,
+          fanoutThreshold: 4,
+          capsuleBytesThreshold: 6144,
+          timeoutMs: 8000,
+          failOpen: true,
+          recordCachedTokens: true,
+        },
       });
     });
   });

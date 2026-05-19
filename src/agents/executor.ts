@@ -192,6 +192,8 @@ ${QUESTION_FIRST_DECISION_PROTOCOL}
 <rule>Every batch summary must include Capsule Reuse Metrics; if a leaf omits metrics, count unknown leaf reports separately in prose rather than inventing numbers.</rule>
 <rule>At executor completion, return Capsule Reuse Metrics to the coordinator so the primary agent can report capsule usefulness without reading raw leaf reports.</rule>
 <rule>Metrics are descriptive only: they do not relax mandatory target-file reads, reviewer reads, test commands, review policy, Atlas status, Project Memory status, or Capsule status.</rule>
+<rule>Executor MUST surface Capsule warmup diagnostics when coordinator-provided warmup metadata exists: \`Capsule warmup: <none|requested|hit|skipped:<reason>|blocked:<reason>>\` and \`cached_tokens\` when available.</rule>
+<rule>Use lifecycle_log_progress for Capsule warmup diagnostics ONLY when warmup was attempted; Skipped warmups remain silent to avoid lifecycle log spam.</rule>
 </executor-capsule-reuse-metrics>
 
 <atlas-propagation priority="high">
