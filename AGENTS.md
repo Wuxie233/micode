@@ -82,6 +82,8 @@ Working Context Capsule v2：commander / brainstormer / octto 在终态汇报前
 
 Working-set Context Capsule 是短生命周期、不可变、agent-driven 的工作集快照，用来把已读 source snapshots、source hashes、prior targeted reads、prior searches、Atlas / Project Memory / Mindmodel 查询摘要、do-not-repeat hints、rejected hypotheses、stale hints 与 confirmed facts 放进后续 subagent 的 user prompt TOP。它是 not durable knowledge，不替代 `context-brief`、Atlas、Project Memory、review policy 或测试输出。
 
+默认取向是 context-rich-first / 宁多不少：优先携带更多 hash-matched、fresh、project-relevant 且 secret-safe 的 source context 来减少 agent 重读；large copied file content 在预算内可接受，但仍由 agent 判断 reuse / targeted reread / new search。
+
 ### 复用边界
 
 - Read-only / 只读分析任务在 capsule 内存在 hash-matched source snapshot 且内容 sufficient 时，MAY skip exact rereads；这只是跳过重复读取，不代表跳过推理或验收。
@@ -101,7 +103,7 @@ Working-set Context Capsule 是短生命周期、不可变、agent-driven 的工
 ### 不引入
 
 - no automatic cache controller：复用由 agent 判断，不引入自动 cache controller 或强制缓存命中流程。
-- no stale full bodies：capsule 只保存 compact summaries + hashes，不存 stale full bodies / 过期全文。
+- no stale full bodies / secrets / unbounded dumps：capsule 可以保存预算内的 fresh project source context，但不存 stale full bodies / 过期全文 / credentials / raw logs / private URLs / Authorization headers。
 - no resume_subagent/lifecycle changes：不改 `resume_subagent` 语义，不 fork live session，不改 lifecycle recovery / commit / finish 行为。
 
 ### Drift guard

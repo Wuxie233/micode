@@ -28,7 +28,7 @@ The Context Capsule is an immutable, short-lived working-set artifact that carri
 
 <working-set-payload>
 - Capsule content should summarize source snapshots, stable source paths, source hashes, prior targeted reads, prior searches, prior Atlas/Project Memory/Mindmodel queries, do-not-repeat hints, rejected hypotheses, stale hints, and confirmed facts.
-- Capsule source snapshots are compact summaries plus hashes; do not store stale full bodies or large copied file contents.
+- Prefer including more hash-matched, project-relevant source context to reduce agent rereads; large copied file content is acceptable when it is secret-safe, fresh, project-relevant, and within the capsule budget.
 - Stale hints must explain what may need targeted reread, not instruct workers to trust stale content.
 - Rejected hypotheses are included only to prevent repeated investigation; they are not facts and must remain clearly labeled.
 </working-set-payload>
@@ -55,7 +55,7 @@ The Context Capsule is an immutable, short-lived working-set artifact that carri
 
 <safety-boundary>
 - Secret filtering is mandatory before writing any capsule file.
-- Do not write Authorization headers, tokens, private URLs, .env style values, raw logs, or credentials into a capsule.
+- Do not store stale full bodies, unbounded dumps, Authorization headers, tokens, private URLs, .env style values, raw logs, or credentials in a capsule.
 - Capsule is not durable knowledge: do not promote it to Project Memory, do not write it into Atlas, and do not treat it as a long-term source of truth.
 - The worker still must read its own target files before editing or reviewing. Capsule facts are a warm start, not the final evidence source.
 - Do not extend resume_subagent, do not fork live sessions, and do not change lifecycle recovery semantics for capsule reuse.
@@ -106,6 +106,8 @@ The Context Capsule is an immutable, short-lived working-set artifact that carri
     expect(CONTEXT_CAPSULE_PROTOCOL).toContain("prior targeted reads");
     expect(CONTEXT_CAPSULE_PROTOCOL).toContain("prior searches");
     expect(CONTEXT_CAPSULE_PROTOCOL).toContain("prior Atlas/Project Memory/Mindmodel queries");
+    expect(CONTEXT_CAPSULE_PROTOCOL).toContain("Prefer including more hash-matched, project-relevant source context");
+    expect(CONTEXT_CAPSULE_PROTOCOL).toContain("large copied file content is acceptable");
     expect(CONTEXT_CAPSULE_PROTOCOL).toContain("do-not-repeat hints");
     expect(CONTEXT_CAPSULE_PROTOCOL).toContain("rejected hypotheses");
     expect(CONTEXT_CAPSULE_PROTOCOL).toContain("stale hints");
@@ -124,7 +126,8 @@ The Context Capsule is an immutable, short-lived working-set artifact that carri
   });
 
   it("forbids stale full bodies and records capsule consumption metrics", () => {
-    expect(CONTEXT_CAPSULE_PROTOCOL).toContain("do not store stale full bodies");
+    expect(CONTEXT_CAPSULE_PROTOCOL).toContain("Do not store stale full bodies");
+    expect(CONTEXT_CAPSULE_PROTOCOL).toContain("unbounded dumps");
     expect(CONTEXT_CAPSULE_PROTOCOL).toContain("no capsule fallback is not an error");
     expect(CONTEXT_CAPSULE_PROTOCOL).toContain("reused_files");
     expect(CONTEXT_CAPSULE_PROTOCOL).toContain("skipped_rereads");

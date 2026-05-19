@@ -32,6 +32,15 @@ describe("project AGENTS.md: Working-set Context Capsule section", () => {
     expect(section).toContain("rejected hypotheses");
   });
 
+  it("documents the context-rich-first default for safe project source context", () => {
+    expect(section).toContain("context-rich-first");
+    expect(section).toContain("宁多不少");
+    expect(section).toContain("hash-matched");
+    expect(section).toContain("project-relevant");
+    expect(section).toContain("secret-safe");
+    expect(section).toContain("large copied file content");
+  });
+
   it("allows read-only hash-matched sufficient snapshots to skip exact rereads", () => {
     expect(section).toMatch(/read[- ]only|只读/);
     expect(section).toMatch(/hash[- ]matched|哈希匹配/);
@@ -63,6 +72,7 @@ describe("project AGENTS.md: Working-set Context Capsule section", () => {
   it("keeps explicit non-goals and drift guard boundaries", () => {
     expect(section).toMatch(/no automatic cache controller|不引入.*cache controller/);
     expect(section).toMatch(/no stale full bodies|不存.*full bodies|不保存.*全文/);
+    expect(section).toMatch(/unbounded dumps|raw logs|Authorization headers/);
     expect(section).toMatch(/no resume_subagent\/lifecycle changes|不改.*resume_subagent.*lifecycle/);
     expect(section).toContain("Drift guard");
     expect(section).toContain("tests/agents/agents-md-context-capsule-working-set.test.ts");
