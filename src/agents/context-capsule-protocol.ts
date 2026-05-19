@@ -53,6 +53,15 @@ The Context Capsule is an immutable, short-lived working-set artifact that carri
 - Do not extend resume_subagent, do not fork live sessions, and do not change lifecycle recovery semantics for capsule reuse.
 </safety-boundary>
 
+<warmup-boundary>
+- Capsule warmup is opt-in and coordinator-owned: only primary/coordinator dispatch paths that already decided to fan out may request warmup before fan-out.
+- Warmup is not a session fork, not resume_subagent, not a live worker, and must not change lifecycle recovery semantics.
+- When used, the warmup request MUST reuse the same byte-identical prefix that will later be injected at the user prompt TOP for workers, then append exactly: Reply READY only.
+- Leaf agents, implementers, reviewers, and other workers NEVER trigger capsule warmup; they only consume injected capsules and report metrics.
+- Warmup metrics are separate from consumption metrics and should be reported as Capsule warmup: <none|requested|hit|skipped:<reason>|blocked:<reason>> and cached_tokens when available.
+- Warmup must not change the injection contract: the final worker prompt still carries the exact <context-capsule>...</context-capsule> block at user prompt TOP before spawn-meta/context-brief/task instructions.
+</warmup-boundary>
+
 <terminal-reporting>
 - Terminal reports that consumed a capsule should include capsule consumption metrics: reused_files, skipped_rereads, targeted_rereads, and new_searches.
 - Metrics are descriptive and local to the task; they do not replace test output, reviewer findings, Atlas status, Project Memory status, or Capsule status.

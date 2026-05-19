@@ -232,6 +232,20 @@ export const config = {
       // eslint-disable-next-line @typescript-eslint/no-magic-numbers -- Read guard retry schedule is an intentional config literal.
       backoffMs: [200, 500] as readonly number[],
     },
+    capsuleWarmup: {
+      /** Master enable switch. False = warmup is never attempted (opt-in experiment). */
+      enabled: false,
+      /** Minimum fan-out size required to attempt warmup. */
+      fanoutThreshold: 4,
+      /** Minimum capsule body byte length required to attempt warmup. */
+      capsuleBytesThreshold: 6144,
+      /** Hard upper bound on how long the warmup runner waits before giving up. */
+      timeoutMs: 8000,
+      /** When true, warmup failure / timeout / non-READY never blocks fan-out. */
+      failOpen: true,
+      /** When true, parse cached_tokens from provider responses when present; otherwise mark "unavailable". */
+      recordCachedTokens: true,
+    },
   },
 
   /**

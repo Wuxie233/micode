@@ -320,6 +320,8 @@ emit exactly one line at the very top of your response:
 
 ${CONTEXT_CAPSULE_PROTOCOL}
 
+- When you use spawn_agent for parallel research fan-out and config.subagent.capsuleWarmup is enabled, the spawn-agent runtime may emit a single \`Capsule warmup: ...\` diagnostic line at the end of its output. If present, surface it verbatim in your terminal report's 本次知识上下文 block. Do NOT describe warmup as a session fork: each spawned subagent still runs in its own internal session.
+
 <context-capsule-v2-hook scope="brainstormer">
 - Before every sub-dispatch (Lens Swarm fan-out, adversarial / critic swarm, single specialist dispatches such as single specialist Task / spawn_agent):
   1. The find tool resolves the conversation anchor internally. No anchor + no lifecycle issue → skipped: no-conversation-anchor; v1 lifecycle path remains.

@@ -2,6 +2,17 @@ import type { PluginInput, ToolDefinition } from "@opencode-ai/plugin";
 import { type ToolContext, tool } from "@opencode-ai/plugin/tool";
 
 import { applyContextCapsulePrefix } from "@/agents/context-capsule/injector";
+import {
+  assembleWarmupMetrics,
+  decideWarmup,
+  runWarmup,
+  type WarmupMetrics,
+  type WarmupRunnerResult,
+  type WarmupSkipReason,
+  WarmupStaleError,
+  type WarmupTargetModel,
+  WarmupUnsafeError,
+} from "@/agents/context-capsule/warmup";
 import { dumpRawArgs, isDebugDumpEnabled } from "@/tools/diagnostics";
 import { sequenceSchema } from "@/tools/sequence";
 import { type AgentTask, normalizeSpawnAgentArgs } from "@/tools/spawn-agent-args";
@@ -140,6 +151,10 @@ const UNKNOWN_SESSION_ID = "unknown-session";
 const DEFAULT_PARENT_SESSION_ID = "";
 const EMPTY_OUTPUT_REASON_PREFIX = "empty assistant output after";
 const TRANSIENT_RETRY_BUDGET_EXHAUSTED = "transient retry budget exhausted";
+const CAPSULE_WARMUP_FORCE_ENV = "MICODE_CAPSULE_WARMUP_FORCE";
+const CACHED_TOKENS_KEYS = new Set(["cached_tokens", "cachedTokens"]);
+const CACHED_TOKENS_SEARCH_DEPTH = 4;
+const CAPSULE_SHA_TITLE_LENGTH = 8;
 
 const TOOL_DESCRIPTION = `Spawn subagents to execute tasks in PARALLEL.
 All agents in the array run concurrently via Promise.allSettled.
@@ -744,6 +759,325 @@ async function runParallelAgents(
   return formatSpawnResults(results);
 }
 
+interface WarmupBeforeFanoutConfig {
+  readonly enabled: boolean;
+  readonly fanoutThreshold: number;
+  readonly capsuleBytesThreshold: number;
+  readonly timeoutMs: number;
+  readonly failOpen: boolean;
+  readonly recordCachedTokens: boolean;
+}
+
+type WarmupRecognizedError = Extract<WarmupSkipReason, "capsule_stale" | "capsule_unsafe">;
+
+interface WarmupEvaluationContext {
+  readonly perTaskShas: readonly string[];
+  readonly capsuleRef: NonNullable<AgentTask["contextCapsule"]> | null;
+  readonly capsuleRefsBySha: Readonly<Record<string, NonNullable<AgentTask["contextCapsule"]>>>;
+  readonly targetModel: WarmupTargetModel | null;
+  readonly perTaskProviders: readonly string[];
+}
+
+export interface WarmupBeforeFanoutDeps {
+  readonly config: WarmupBeforeFanoutConfig;
+  readonly explicitRequest: boolean;
+  readonly resolveTargetModel: (tasks: readonly AgentTask[]) => WarmupTargetModel | null;
+  readonly resolvePerTaskProviders: (tasks: readonly AgentTask[]) => readonly string[];
+  readonly runRunner: (input: {
+    readonly capsule: NonNullable<AgentTask["contextCapsule"]>;
+    readonly model: WarmupTargetModel;
+    readonly timeoutMs: number;
+  }) => Promise<WarmupRunnerResult>;
+  readonly now: () => number;
+  readonly recognizeError?: (e: unknown) => WarmupRecognizedError | null;
+}
+
+function formatWarmupDiagnostic(m: WarmupMetrics): string {
+  if (!m.attempted) return `Capsule warmup: skipped (${m.skipReason ?? "unknown"})`;
+  const latency = m.latencyMs === "unavailable" ? "n/a" : `${m.latencyMs}ms`;
+  const cached = m.cachedTokens === "unavailable" ? "n/a" : String(m.cachedTokens);
+  return `Capsule warmup: attempted outcome=${m.outcome} latency=${latency} cached_tokens=${cached} fanout=${m.fanoutSize}`;
+}
+
+function getWarmupCapsule(tasks: readonly AgentTask[]): {
+  readonly perTaskShas: readonly string[];
+  readonly sharedSha: string;
+  readonly capsuleRef: NonNullable<AgentTask["contextCapsule"]> | null;
+  readonly hasMissingCapsule: boolean;
+} {
+  const perTaskShas = tasks.map((t) => t.contextCapsule?.sha ?? "");
+  const hasMissingCapsule = perTaskShas.some((sha) => sha.length === 0);
+  const sharedSha = perTaskShas.find((s) => s.length > 0) ?? "";
+  const capsuleRef = hasMissingCapsule
+    ? null
+    : (tasks.find((t) => t.contextCapsule?.sha === sharedSha)?.contextCapsule ?? null);
+  return { perTaskShas, sharedSha, capsuleRef, hasMissingCapsule };
+}
+
+function shouldEmitWarmupDiagnostic(deps: WarmupBeforeFanoutDeps, metrics: WarmupMetrics): boolean {
+  if (!deps.config.enabled) return false;
+  return metrics.skipReason !== "disabled";
+}
+
+function buildWarmupDecision(
+  tasks: readonly AgentTask[],
+  deps: WarmupBeforeFanoutDeps,
+  context: WarmupEvaluationContext,
+  recognized: WarmupRecognizedError | null,
+): ReturnType<typeof decideWarmup> {
+  return decideWarmup({
+    enabled: deps.config.enabled,
+    explicitRequest: deps.explicitRequest,
+    fanoutThreshold: deps.config.fanoutThreshold,
+    capsuleBytesThreshold: deps.config.capsuleBytesThreshold,
+    fanoutSize: tasks.length,
+    capsuleRefsBySha: context.capsuleRefsBySha,
+    perTaskShas: context.perTaskShas,
+    targetModel: context.targetModel,
+    perTaskProviders: context.perTaskProviders,
+    capsuleStale: recognized === "capsule_stale",
+    capsuleUnsafe: recognized === "capsule_unsafe",
+  });
+}
+
+function buildWarmupSkip(
+  tasks: readonly AgentTask[],
+  deps: WarmupBeforeFanoutDeps,
+  recognized: WarmupRecognizedError,
+  context: WarmupEvaluationContext,
+): WarmupMetrics {
+  const decision = buildWarmupDecision(tasks, deps, context, recognized);
+  return assembleWarmupMetrics({
+    decision,
+    runnerResult: null,
+    capsule: context.capsuleRef,
+    model: context.targetModel,
+    fanoutSize: tasks.length,
+  });
+}
+
+function buildWarmupContext(tasks: readonly AgentTask[], deps: WarmupBeforeFanoutDeps): WarmupEvaluationContext {
+  const { perTaskShas, sharedSha, capsuleRef, hasMissingCapsule } = getWarmupCapsule(tasks);
+  return {
+    perTaskShas,
+    capsuleRef,
+    capsuleRefsBySha: !hasMissingCapsule && capsuleRef ? { [sharedSha]: capsuleRef } : {},
+    targetModel: deps.resolveTargetModel(tasks),
+    perTaskProviders: deps.resolvePerTaskProviders(tasks),
+  };
+}
+
+function buildWarmupOutcome(
+  tasks: readonly AgentTask[],
+  deps: WarmupBeforeFanoutDeps,
+  context: WarmupEvaluationContext,
+  decision: ReturnType<typeof decideWarmup>,
+  runnerResult: WarmupRunnerResult | null,
+): { metrics: WarmupMetrics; diagnosticLine: string | null } {
+  const metrics = assembleWarmupMetrics({
+    decision,
+    runnerResult,
+    capsule: context.capsuleRef,
+    model: context.targetModel,
+    fanoutSize: tasks.length,
+  });
+  const diagnosticLine = shouldEmitWarmupDiagnostic(deps, metrics) ? formatWarmupDiagnostic(metrics) : null;
+  return { metrics, diagnosticLine };
+}
+
+function buildDefensiveWarmupSkip(
+  tasks: readonly AgentTask[],
+  deps: WarmupBeforeFanoutDeps,
+  context: WarmupEvaluationContext,
+): { metrics: WarmupMetrics; diagnosticLine: string | null } {
+  const skipReason: WarmupSkipReason = context.capsuleRef === null ? "no_capsule" : "no_target_model";
+  return buildWarmupOutcome(tasks, deps, context, { verdict: "skip", skipReason }, null);
+}
+
+function recognizedWarmupSkipOutcome(
+  tasks: readonly AgentTask[],
+  deps: WarmupBeforeFanoutDeps,
+  context: WarmupEvaluationContext,
+  recognized: WarmupRecognizedError,
+): { metrics: WarmupMetrics; diagnosticLine: string } {
+  const metrics = buildWarmupSkip(tasks, deps, recognized, context);
+  return { metrics, diagnosticLine: formatWarmupDiagnostic(metrics) };
+}
+
+function errorWarmupResult(error: unknown): WarmupRunnerResult {
+  return {
+    outcome: "error",
+    latencyMs: 0,
+    cachedTokens: "unavailable",
+    errorMessage: extractErrorMessage(error),
+  };
+}
+
+async function runWarmupAttempt(
+  tasks: readonly AgentTask[],
+  deps: WarmupBeforeFanoutDeps,
+  context: WarmupEvaluationContext,
+  decision: ReturnType<typeof decideWarmup>,
+): Promise<{ metrics: WarmupMetrics; diagnosticLine: string | null }> {
+  if (context.capsuleRef === null || context.targetModel === null)
+    return buildDefensiveWarmupSkip(tasks, deps, context);
+  try {
+    const runner = await deps.runRunner({
+      capsule: context.capsuleRef,
+      model: context.targetModel,
+      timeoutMs: deps.config.timeoutMs,
+    });
+    const recognized = runner.outcome === "error" ? (deps.recognizeError?.(runner.errorMessage) ?? null) : null;
+    if (recognized !== null) return recognizedWarmupSkipOutcome(tasks, deps, context, recognized);
+    return buildWarmupOutcome(tasks, deps, context, decision, runner);
+  } catch (error) {
+    const recognized = deps.recognizeError?.(error) ?? null;
+    if (recognized !== null) return recognizedWarmupSkipOutcome(tasks, deps, context, recognized);
+    return buildWarmupOutcome(tasks, deps, context, decision, errorWarmupResult(error));
+  }
+}
+
+export async function runWarmupBeforeFanoutForTest(
+  tasks: readonly AgentTask[],
+  deps: WarmupBeforeFanoutDeps,
+): Promise<{ metrics: WarmupMetrics; diagnosticLine: string | null }> {
+  const context = buildWarmupContext(tasks, deps);
+  const decision = buildWarmupDecision(tasks, deps, context, null);
+
+  if (decision.verdict === "skip") {
+    return buildWarmupOutcome(tasks, deps, context, decision, null);
+  }
+
+  return runWarmupAttempt(tasks, deps, context, decision);
+}
+
+function toWarmupTargetModel(model: ModelReference): WarmupTargetModel {
+  return { providerId: model.providerID, modelId: model.modelID };
+}
+
+function resolveDefaultWarmupModel(available: ReadonlySet<string>): WarmupTargetModel | null {
+  const fallback = resolveModelReference(config.model.default, available);
+  return fallback === null ? null : toWarmupTargetModel(fallback);
+}
+
+function resolveWarmupTargetModel(
+  tasks: readonly AgentTask[],
+  available: ReadonlySet<string>,
+): WarmupTargetModel | null {
+  const resolved = tasks.map((task) => resolveTaskModel(task, available));
+  if (resolved.some((model) => !model.ok)) return null;
+  const explicit = resolved.find((model) => model.ok && model.model !== null);
+  if (explicit?.ok && explicit.model !== null) return toWarmupTargetModel(explicit.model);
+  return resolveDefaultWarmupModel(available);
+}
+
+function resolveWarmupProviders(tasks: readonly AgentTask[], available: ReadonlySet<string>): readonly string[] {
+  const fallback = resolveDefaultWarmupModel(available);
+  return tasks.map((task) => {
+    const resolved = resolveTaskModel(task, available);
+    if (!resolved.ok) return "";
+    return resolved.model?.providerID ?? fallback?.providerId ?? "";
+  });
+}
+
+function readCachedTokensFromUnknown(value: unknown, depth = 0): number | "unavailable" {
+  if (depth > CACHED_TOKENS_SEARCH_DEPTH || !isRecord(value)) return "unavailable";
+  for (const [key, nested] of Object.entries(value)) {
+    if (CACHED_TOKENS_KEYS.has(key) && typeof nested === "number") return nested;
+  }
+  for (const nested of Object.values(value)) {
+    const found = readCachedTokensFromUnknown(nested, depth + 1);
+    if (found !== "unavailable") return found;
+  }
+  return "unavailable";
+}
+
+function recognizeWarmupError(error: unknown): WarmupRecognizedError | null {
+  if (error instanceof WarmupStaleError) return "capsule_stale";
+  if (error instanceof WarmupUnsafeError) return "capsule_unsafe";
+  const message = extractErrorMessage(error);
+  if (message.includes("WarmupStaleError")) return "capsule_stale";
+  if (message.includes("WarmupUnsafeError")) return "capsule_unsafe";
+  if (message.includes("stale-hint") || message.includes("warmup requires a fresh capsule")) return "capsule_stale";
+  if (message.includes("safety post-check") || message.includes("forbidden token")) return "capsule_unsafe";
+  return null;
+}
+
+function logWarmupMetrics(metrics: WarmupMetrics, diagnosticLine: string | null): void {
+  try {
+    log.info(
+      DIAGNOSTICS_EVENT,
+      JSON.stringify({ warmup: metrics, ...(diagnosticLine === null ? {} : { diagnostics: diagnosticLine }) }),
+    );
+  } catch {
+    // Warmup diagnostics must never change spawn execution.
+  }
+}
+
+function createWarmupRunner(ctx: PluginInput, extCtx: ExtendedContext): WarmupBeforeFanoutDeps["runRunner"] {
+  return async ({ capsule, model, timeoutMs }) => {
+    let promptResponse: unknown = null;
+    return runWarmup(
+      { capsule, model },
+      {
+        now: () => Date.now(),
+        createSession: () =>
+          createInternalSession({
+            ctx,
+            title: `Warmup capsule ${capsule.sha.slice(0, CAPSULE_SHA_TITLE_LENGTH)}`,
+            parentSessionId: getParentSessionId(extCtx),
+          }),
+        deleteSession: (sessionId) => deleteInternalSession({ ctx, sessionId, agent: "spawn-agent.warmup" }),
+        sendPrompt: async (prompt, sessionId) => {
+          promptResponse = await ctx.client.session.prompt({
+            path: { id: sessionId },
+            body: {
+              parts: [{ type: "text" as const, text: prompt }],
+              model: { providerID: model.providerId, modelID: model.modelId },
+            },
+            query: { directory: ctx.directory },
+          });
+          return readGuardedAssistantOutput(ctx, sessionId);
+        },
+        readCachedTokens: () =>
+          config.subagent.capsuleWarmup.recordCachedTokens
+            ? readCachedTokensFromUnknown(promptResponse)
+            : "unavailable",
+        timeoutMs,
+        sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      },
+    );
+  };
+}
+
+function createWarmupDeps(
+  ctx: PluginInput,
+  extCtx: ExtendedContext,
+  options: ResolvedSpawnAgentToolOptions,
+): WarmupBeforeFanoutDeps {
+  const available = options.availableModels ?? EMPTY_MODELS;
+  return {
+    config: config.subagent.capsuleWarmup,
+    explicitRequest: process.env[CAPSULE_WARMUP_FORCE_ENV] === "1",
+    resolveTargetModel: (tasks) => resolveWarmupTargetModel(tasks, available),
+    resolvePerTaskProviders: (tasks) => resolveWarmupProviders(tasks, available),
+    runRunner: createWarmupRunner(ctx, extCtx),
+    now: () => Date.now(),
+    recognizeError: recognizeWarmupError,
+  };
+}
+
+async function runWarmupBeforeFanout(
+  ctx: PluginInput,
+  tasks: readonly AgentTask[],
+  extCtx: ExtendedContext,
+  options: ResolvedSpawnAgentToolOptions,
+): Promise<{ metrics: WarmupMetrics; diagnosticLine: string | null }> {
+  const outcome = await runWarmupBeforeFanoutForTest(tasks, createWarmupDeps(ctx, extCtx, options));
+  if (outcome.diagnosticLine !== null) logWarmupMetrics(outcome.metrics, outcome.diagnosticLine);
+  return outcome;
+}
+
 const dispatchTasks = async (
   ctx: PluginInput,
   tasks: readonly AgentTask[],
@@ -756,7 +1090,9 @@ const dispatchTasks = async (
     const result = await runAgent(ctx, onlyTask, extCtx, options);
     return formatSpawnResults([result]);
   }
-  return runParallelAgents(ctx, tasks, extCtx, options);
+  const warmup = await runWarmupBeforeFanout(ctx, tasks, extCtx, options);
+  const output = await runParallelAgents(ctx, tasks, extCtx, options);
+  return warmup.diagnosticLine === null ? output : `${output}\n\n${warmup.diagnosticLine}`;
 };
 
 function logDumpPath(path: string | null): string {

@@ -24,7 +24,9 @@ export const KNOWLEDGE_CONTEXT_SECTION = `<section name="本次知识上下文">
 \`Atlas status: <value>\`
 \`Project Memory status: <value>\`
 \`Capsule status: <none|fresh|partially-stale|discarded|skipped:<reason>|blocked:<reason>>\`
-Atlas / Project Memory 取值参见各自协议块的 status enum；Capsule status 表示本任务是否读取、使用或丢弃 working-context capsule。
+可选第五行状态仅在本任务发生 capsule warmup before fanout 且 warmup enabled 时出现；disabled 或 no fanout 时省略，不写占位行：
+\`Capsule warmup status: <skipped|ready|non_ready|timeout|error>; outcome=<value>; latency_ms=<number|unavailable>; cached_tokens=<number|unavailable>; fanout=<number>; model=<value|unavailable>; provider=<value|unavailable>\`
+Atlas / Project Memory 取值参见各自协议块的 status enum；Capsule status 表示本任务是否读取、使用或丢弃 working-context capsule。Capsule warmup status 的 latency_ms / cached_tokens / model / provider 必须 unavailable-aware；不可用时写 \`unavailable\`，不得伪造数字或模型信息。
 </knowledge-context-section>
 </section>
 

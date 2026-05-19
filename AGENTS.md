@@ -110,6 +110,38 @@ Working-set Context Capsule 是短生命周期、不可变、agent-driven 的工
 
 本节是 markdown mirror。Prompt 单源在 `src/agents/context-capsule-protocol.ts` 及注入它的 coordinator prompts；`tests/agents/context-capsule-protocol.test.ts`、`tests/agents/context-capsule-drift-guard.test.ts` 与 `tests/agents/agents-md-context-capsule-working-set.test.ts` 共同守护 working-set capsule 边界、metrics 字段、stale-hint 处理和 non-goals。
 
+## Context Capsule Warmup Before Fan-out
+
+micode 支持在并行 `spawn_agent` fan-out 前做一次可选 Context Capsule warmup：coordinator 先把即将注入 worker user prompt TOP 的 capsule prefix 发送给同一目标模型，让 provider 预热上下文缓存；真正的 worker prompt 仍按原注入契约执行，不改变 worker session、任务语义或 reviewer 流程。
+
+### 默认与触发边界
+
+- 默认关闭：`config.subagent.capsuleWarmup.enabled = false`，这是 opt-in 实验能力；只有 primary / coordinator dispatch path 已经决定 fan-out 且配置满足阈值时才可请求 warmup。
+- coordinator-owned：warmup 只能由 `spawn_agent` runtime / coordinator-owned fan-out preflight 触发；Leaf agents、implementers、reviewers and other workers do NOT trigger capsule warmup。
+- 不改变最终注入：worker 的最终 prompt 仍携带 exact `<context-capsule>...</context-capsule>` block at user prompt TOP before spawn-meta/context-brief/task instructions。
+
+### Prompt 与 READY-only 契约
+
+- Warmup request MUST reuse the same byte-identical prefix that will later be injected at user prompt TOP for workers, then append exactly: `Reply READY only.`
+- READY-only 返回只表示 provider 已接收该上下文；它不是任务执行结果，不可写入 Project Memory / Atlas，也不可替代 worker 的 targeted-read、验证或 reviewer 结论。
+- non-READY、timeout、error、missing cached-token metadata 都按 fail-open 处理：继续正常 fan-out，并在诊断里记录原因。
+
+### Safety / non-goals
+
+- Warmup is no session fork / no live worker / not `resume_subagent`：不 fork live session，不改变 lifecycle recovery semantics，不改变 Octto auto-resume，不创建隐式 continuation。
+- no hidden KV cache / no automatic cache controller：不新增项目级 KV cache、跨任务持久缓存或 secret-bearing cache；只依赖 provider 自身的 prompt cache 机会。
+- 复用 Working-set Capsule safety boundary：不得预热 stale full bodies、unbounded dumps、credentials、tokens、private URLs、raw logs、Authorization headers 或 `.env` style values。
+
+### Metrics / reporting
+
+- Warmup metrics 与 Capsule Reuse Metrics 分离；runtime 可输出 `Capsule warmup: ...` diagnostic，终态报告原样转述，不把它算作 worker consumption。
+- 指标必须 unavailable-aware：`latency_ms=<number|unavailable>`、`cached_tokens=<number|unavailable>`、`fanout=<number>`、`model=<value|unavailable>`、`provider=<value|unavailable>`；不可用时写 `unavailable`，不得伪造。
+- `cached_tokens` 只记录 provider 暴露的缓存命中信号；缺失时仍是正常结果，不影响 fanout。
+
+### Source / drift guard
+
+设计与协议来源：`src/agents/context-capsule-protocol.ts`、`src/agents/context-capsule/warmup/*`、`src/tools/spawn-agent/tool.ts`、`src/utils/config.ts`、`src/agents/knowledge-context-section.ts`。测试引用：`tests/agents/context-capsule-warmup-protocol.test.ts`、`tests/tools/spawn-agent/capsule-warmup*.test.ts`、`tests/agents/agents-md-context-capsule-warmup.test.ts`。本节是 AGENTS.md markdown mirror，命名和关键 token 需与 prompt / config / tests 保持一致。
+
 ## Behavior 段约定
 
 micode 在 brainstorm / planner / executor / reviewer / 终态汇报 5 个阶段加入轻量 BDD 防漂移层，把"用户可见行为承诺"显式落到 design.md 末尾的 `## Behavior` 段。完整 prompt 协议片段单源在 `src/agents/brainstormer.ts`（`<behavior-section-maintenance>` 与 finalizing 产出规则）、`src/agents/planner.ts`（`<behavior-mapping-rules>` 与 skeleton-template `## 行为承诺映射` 段）、`src/agents/executor.ts`（`<context-brief>` 行为指向 + `<behavior-checkpoint-maintenance>` 块）、`src/agents/reviewer.ts`（`<behavior-drift-detection>` 块 + Findings 行为一致性子项）、`src/agents/brainstormer.ts` 与 `src/agents/commander.ts` 的 `<effect-first-reporting>` 内 `<behavior-alignment>` 子块（byte-identical 镜像）。本节是 markdown 镜像，不复制完整 prompt 文本，避免与 prompt 单源 drift。
