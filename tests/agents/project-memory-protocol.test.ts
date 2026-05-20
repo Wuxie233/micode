@@ -69,3 +69,30 @@ describe("project-memory-protocol drift guard", () => {
     });
   });
 });
+
+describe("ops/runbook prose guidance (issue #110)", () => {
+  it("Read step names ops / runbook as a first-class lookup target", () => {
+    // Restrict the search to the Read step body to avoid false positives elsewhere.
+    const readBlock = PROJECT_MEMORY_PROTOCOL.match(/<step name="Read">[\s\S]*?<\/step>/);
+    expect(readBlock).not.toBeNull();
+    const body = readBlock?.[0] ?? "";
+    expect(body).toMatch(/ops|runbook/);
+    expect(body).toContain("project_memory_lookup");
+  });
+
+  it("lists the five suggested prose fields", () => {
+    expect(PROJECT_MEMORY_PROTOCOL).toContain("applies_when");
+    expect(PROJECT_MEMORY_PROTOCOL).toContain("evidence_pointer");
+    expect(PROJECT_MEMORY_PROTOCOL).toContain("safe_recheck_command");
+    expect(PROJECT_MEMORY_PROTOCOL).toContain("invalidation_triggers");
+    expect(PROJECT_MEMORY_PROTOCOL).toContain("last_verified_at");
+  });
+
+  it("declares the five fields are prose guidance, not schema", () => {
+    expect(PROJECT_MEMORY_PROTOCOL).toMatch(/prose guidance|不强制 schema|不校验/);
+  });
+
+  it("names the failed-match vocabulary", () => {
+    expect(PROJECT_MEMORY_PROTOCOL).toContain("Project Memory observation: stale-suspected");
+  });
+});
