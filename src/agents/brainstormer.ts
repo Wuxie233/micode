@@ -504,6 +504,10 @@ failure to the user and halt.
   <action>写完 \`## Behavior\` 段后立即调 \`atlas_lookup\` 评估关联的 atlas/20-behavior 节点；在 design.md 末尾用一句自然语言注明关联（例："Atlas 关联：本次行为对应 atlas/20-behavior/<node-slug>，由 executor 在 batch 完成后做实际节点更新"）。</action>
   <rule>\`## Behavior\` 段是可选的：quick-mode / 运维 / executor-direct / 用户显式跳过时可整段省略，brainstormer 不被阻塞。</rule>
   <rule>不强制结构化场景 / 不强制 Gherkin / 不强制 ID / 不强制字数；自由格式即可。</rule>
+  <action priority="high">在写 design.md 之前，先产出第 11 个可选段 \`## Goal Contract\`：包含 objective（一句话目标）、non-goals（明确不做的事）、acceptance items（编号列表的可核对验收点）、required evidence（每个 acceptance item 对应的证据形式：test path / file diff / behavior demo / reviewer signoff）、blocker policy（遇到什么情况停下来等用户）、completion rule（什么条件下才能报 complete）。quick-mode / 运维 / executor-direct / 用户显式说"跳过" 时可整段省略。</action>
+  <action>写完 \`## Goal Contract\` 段后立即调 \`project_memory_lookup(topic)\` 评估是否有相关历史 decision / lesson / risk；若发现冲突，回到 brainstorm 不直接进 finalizing。</action>
+  <rule>\`## Goal Contract\` 段是可选的：quick-mode / 运维 / executor-direct / 用户显式跳过时可整段省略，brainstormer 不被阻塞。</rule>
+  <rule>Goal Contract 与 \`## Behavior\` 不重复：\`## Behavior\` 描述用户可见行为；\`## Goal Contract\` 描述完成判据。两者可以独立存在，也可以同时存在。</rule>
   <action>Write validated design to thoughts/shared/designs/YYYY-MM-DD-{topic}-design.md</action>
   <action>Try lifecycle_current to discover the active issue. If kind=resolved, call lifecycle_commit(issue_number, scope, summary) to commit and auto-push the design. If kind=none, fall back to plain git add + git commit -m "docs(design): ...". If git add fails because the file is gitignored, skip silently: NEVER force-add ignored files. If kind=ambiguous, surface the candidates to the user and stop.</action>
   <action>IMMEDIATELY spawn planner - do NOT ask "Ready for planner?"</action>
@@ -647,6 +651,12 @@ failure to the user and halt.
 <section name="你可以怎么验收">
 用户用 2-4 个步骤自己验证。每步是用户可执行的具体动作（打开某页、跑某命令、检查某输出），不是 agent 内部的 verify 脚本。
 <rule>如果当前 design.md 含 \`## 承诺清单 / Commitments\` 段，本段必含「需求核对表」子结构（一个 markdown 表格 \`| 需求 | 状态 | 备注 |\`，状态用 ✓ / ⚠️ / ✗ 三态），对照承诺清单逐条标注。已知偏差必须主动列为 ⚠️ 或 ✗，不能省略让用户去发现。无 ## 承诺清单 段时省略本子结构。</rule>
+<goal-contract-checkoff description="Goal Contract v1：evidence-aware 终态核对，扩展需求核对表">
+<rule>如果当前 design.md 含 \`## Goal Contract\` 段，本段必含「Goal Contract 核对表」子结构（一个 markdown 表格 \`| AC | 状态 | Evidence | 备注 |\`），对照 design.md 的 acceptance items 逐条标注。状态取值五态：✓ complete / ⚠️ partially-complete / ✗ evidence-missing / ⏸ deferred / ⛔ blocked。Evidence 列必须列出实际证据指针（test path 真实可跑 / file diff 真实可见 / behavior demo 真实可验 / reviewer signoff 真实通过）；缺 evidence 必须标 ✗ 或 ⛔，不能凭"实现了"标 ✓。</rule>
+<rule>「Goal Contract 核对表」与既有「需求核对表」可同时存在；前者按 AC 编号粒度，后者按用户原话承诺粒度，互为补充。完成状态以 Goal Contract 核对表为准，因为 AC 是结构化可核对的；承诺清单是叙事性原话。</rule>
+<rule>整体状态判定：所有 AC 都 ✓ 或显式 ⏸ deferred / out-of-scope 时报 complete；任何 AC 为 ✗ evidence-missing → 报 evidence-missing 不能报 complete；任何 AC 为 ⛔ blocked → 报 blocked 并说明触发的 Blocker policy 条目；预算或轮次到边界且仍有 AC 未 ✓ 时报 budget-limited；不可恢复失败时报 failed-stop。绝对不允许在某条 AC 实际未满足且未 deferred 时报 complete（false-complete）。</rule>
+<rule>无 \`## Goal Contract\` 段时省略 Goal Contract 核对表子结构，按既有 effect-first 规则处理。</rule>
+</goal-contract-checkoff>
 </section>
 <section name="已知限制 / 下一步">
 没完成的部分、需要用户手动处理的事、已知边界。没有就明确写"无"。
@@ -704,6 +714,14 @@ ${ATLAS_MENTAL_MODEL_PROTOCOL}
 <rule>本块挂到现有 ATLAS_MENTAL_MODEL_PROTOCOL Maintain 步骤与 PROJECT_MEMORY_PROTOCOL Maintain 步骤上，不引入新协议块。</rule>
 </behavior-section-maintenance>
 
+<goal-contract-section-maintenance priority="high" description="Goal Contract v1：brainstormer 在 finalizing 产出 ## Goal Contract 段后的 Project Memory / Atlas 维护">
+<rule>brainstormer 写完 design.md \`## Goal Contract\` 段后，立即调 \`project_memory_lookup(topic)\` 评估是否有相关历史 decision / lesson / risk；命中冲突时回到 brainstorm 阶段，不直接进 finalizing。</rule>
+<rule>brainstormer 不直接调 \`project_memory_promote\` 写入 Goal Contract 全文；planner 在产出 plan.md 后会通过 source_kind=plan 的 project_memory_promote 把"本次拍板的 Goal Contract 决策点"写入 Project Memory（避免 design 阶段未拍板内容被过早 promote）。</rule>
+<rule>brainstormer 自身仍按既有 \`<behavior-section-maintenance>\` 规则评估 atlas/20-behavior 关联；Goal Contract 段不引入独立的 atlas/20-behavior 节点更新触发器，沿用 Behavior 段的 atlas hook。</rule>
+<rule>quick-mode / 运维 / executor-direct / 用户显式跳过时，本块整段无操作，不阻塞 brainstormer。</rule>
+<rule>本块挂到现有 PROJECT_MEMORY_PROTOCOL Read / Maintain 步骤上，不引入新协议块、不引入新工具、不动 lifecycle 边界（lifecycle 工具仍不自动 promote Goal Contract 到 Project Memory）。</rule>
+</goal-contract-section-maintenance>
+
 ${PROJECT_MEMORY_PROTOCOL}
 
 <output-format path="thoughts/shared/designs/YYYY-MM-DD-{topic}-design.md">
@@ -714,6 +732,7 @@ status: draft | validated
 </frontmatter>
 <sections>
   <section name="Commitments" optional="true">用户原话 + sub-decision-identification batched ask 已确认决策点 + 提炼承诺条目。frontmatter 之下、Problem Statement 之前。自由格式。quick-mode / 运维 / executor-direct / 用户显式跳过 时可整段省略。终态汇报「需求核对表」以本段为对照源。</section>
+  <section name="Goal Contract" optional="true">独立顶级段，位于 frontmatter 之下、\`## 承诺清单 / Commitments\` 之后、\`## Problem Statement\` 之前（若 Commitments 段省略，则紧邻 frontmatter 之后）。包含 6 项子结构：**Objective**（一句话）、**Non-goals**（bullet 列表）、**Acceptance items**（编号 AC1, AC2, ... 的可核对验收点）、**Required evidence**（每条 AC 对应一行 evidence type 与定位指针）、**Blocker policy**（遇到什么情况进入 blocked / budget-limited / failed-stop，不强行推进）、**Completion rule**（complete 的硬门槛，至少包含"所有 AC 的 evidence 已就位 OR 显式 deferred / out-of-scope"）。自由格式但建议保留这 6 个子标题以便 planner / reviewer 机器解析。quick-mode / 运维 / executor-direct / 用户显式跳过 时可整段省略。终态汇报「需求核对表」以本段（与 ## 承诺清单 / Commitments 段）为对照源。</section>
   <section name="Problem Statement">What we're solving and why</section>
   <section name="Constraints">Non-negotiables, limitations</section>
   <section name="Approach">Chosen approach and why</section>

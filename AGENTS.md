@@ -190,6 +190,61 @@ Atlas 关联用一行自然语言注明，不引入 `atlas_target` frontmatter �
 
 `src/agents/brainstormer.ts` 与 `src/agents/commander.ts` 的 `<effect-first-reporting>` 块内 `<behavior-alignment>` 子块仍受既有 `tests/agents/effect-first-reporting.test.ts` byte-identical drift-guard 保护。其它 `<behavior-section-maintenance>` / `<behavior-mapping-rules>` / `<behavior-checkpoint-maintenance>` / `<behavior-drift-detection>` 块各自只存在于一个 agent prompt 中，不引入新 byte-identical 镜像；新增小型 grep-based 单元测试 `tests/agents/behavior-layer.test.ts` 守护关键字符串落地。本节是 markdown 镜像，命名和段落顺序需保持一致。
 
+## Goal Contract v1 约定
+
+micode 在 brainstorm / planner / executor / reviewer / 终态汇报 5 个阶段加入 Goal Contract v1 一等 workflow contract 层。它在 design 阶段被定义为可核对的完成判据，在 planner 阶段被映射到 task 和 evidence，在 executor 阶段以 slice 形式下传到 context-brief，在 reviewer 阶段被 goal-consistency gate 审计，在终态汇报中以 evidence-aware 核对表呈现给用户。完整 prompt 协议片段单源在 `src/agents/brainstormer.ts`（`<goal-contract-section-maintenance>` 块 + `<section name="Goal Contract" optional="true">` design-template 段 + finalizing phase action）、`src/agents/planner.ts`（`<goal-contract-mapping-rules>` 块 + skeleton-template `## Goal Contract 映射` 段）、`src/agents/executor.ts`（`<context-brief>` 内 `本次 Task 对应的 Goal Contract slice` 字段 + parse-plan plan-unfit check）、`src/agents/reviewer.ts`（`<goal-consistency-gate>` 块 + Findings `Goal Contract 一致性` 子项）、`src/agents/brainstormer.ts` 与 `src/agents/commander.ts` 的 `<effect-first-reporting>` 内 `<goal-contract-checkoff>` 子块（byte-identical 镜像）、`src/agents/octto.ts` 的 effect-first 语义对齐。本节是 markdown 镜像，不复制完整 prompt 文本，避免与 prompt 单源 drift。
+
+### design.md 第 11 个可选段
+
+design.md 既有 10 段（Problem Statement / Constraints / Approach / Architecture / Components / Data Flow / Error Handling / Testing Strategy / Open Questions / Behavior）顺序不变；`## Goal Contract` 作为独立顶级段追加：位于 frontmatter 之下、`## 承诺清单 / Commitments` 段之后、`## Problem Statement` 段之前。
+
+格式：6 项子结构（**Objective** / **Non-goals** / **Acceptance items (AC1, AC2, ...)** / **Required evidence** / **Blocker policy** / **Completion rule**）。自由 markdown 但建议保留这 6 个子标题以便 planner / reviewer 机器解析。
+
+省略条件：quick-mode / 运维 / executor-direct / 用户显式跳过 时整段可省略。
+
+Goal Contract 是 **一等 workflow contract**，不是 Commitments / Behavior 的普通别名：
+
+- Commitments 段：用户原话引用 + sub-decision 决策点（叙事性、按用户视角）。
+- Behavior 段：用户可见行为承诺（行为侧、按交互场景）。
+- **Goal Contract 段：结构化完成判据（验收侧、按 AC + evidence + Blocker / Completion 规则）**。
+
+三者可同时存在，互不替代。终态核对以 Goal Contract 为主（结构化可验），需求核对表（基于 Commitments）为辅。
+
+### 5 阶段闭环
+
+| 阶段 | 机制 |
+|---|---|
+| brainstorm | brainstormer 在 finalizing 主动产出 `## Goal Contract` 段 + 立即 `project_memory_lookup` 评估历史 decision / lesson / risk |
+| planner | plan.md 文件开头自动产出 `## Goal Contract 映射` 段（每条 AC → task(s) + evidence pointer + 复述 Completion / Blocker rule）；缺映射 ⇒ plan-unfit |
+| executor | context-brief `<confirmed>` 段加一行「本次 Task 对应的 Goal Contract slice」(AC + evidence + completion 摘要 + blocker 摘要)；parse-plan 阶段同步检测 AC 漏映射作为 plan-unfit；每个 batch reviewer 通过后聚合状态 |
+| reviewer | `<goal-consistency-gate>` 块审计五类违规：evidence-missing / acceptance-missing / false-complete / blocker-crossed / completion-rule-conflict；`**Findings**` 段加「Goal Contract 一致性」子项 |
+| 终态汇报 | brainstormer / commander 的 `<effect-first-reporting>` 内 `<goal-contract-checkoff>` 子块（byte-identical 镜像）输出 `| AC | 状态 | Evidence | 备注 |` 表格，状态五态 `✓ complete / ⚠️ partially-complete / ✗ evidence-missing / ⏸ deferred / ⛔ blocked`；octto 语义对齐 |
+
+### 全 agent 驱动 + 用户角色
+
+- 用户从不直接编辑 `thoughts/shared/designs/*.md` 的 `## Goal Contract` 段（除非用户选择手动编辑）；agent 在 brainstorm 阶段产出，用户在对话中确认 / 修改。
+- 用户想在 design.md 中添加 / 修改 AC → 跟 agent 说「加一条 AC：...」→ agent 完成实际修改。
+- 用户想看当前任务的 Goal Contract 状态 → 跟 agent 说「核对一下 Goal Contract」→ agent 在下次汇报中输出 `Goal Contract 核对表`。
+- Goal Contract 维护全部由 agent 在 prompt 协议里自动完成；用户在终态汇报「你可以怎么验收」段的核对表就能看到所有 AC 状态与 evidence。
+
+### 不引入
+
+- **不引入独立 DB / 平行 truth source**：Goal Contract 复用 design.md / plan.md / executor context-brief / reviewer findings / effect-first 报告，不建立新存储。
+- **不优先做 `/goal` slash command**：v1 是 workflow contract，命令入口（如有需要）以后再做。
+- **不做后台 long-running runtime continuation loop**：v1 不实现 Codex 式 long-running continuation；用户的 "continue" 仍然走现有 Bounded Upstream Continuation Retry 路径或人工触发。
+- **不替换 lifecycle**：lifecycle 继续负责 issue / worktree / artifact / commit / finish；Goal Contract 作为完成契约被 lifecycle 索引（通过现有 `lifecycle_record_artifact(kind="design", ...)` 机制），不改 issue body schema。
+- **不绕过授权边界**：destructive / restart / commit / push / deploy 仍受现有授权与 lifecycle 规则约束；Goal Contract 不引入新授权能力。
+- **不靠单一自然语言 evaluator**：完成必须由结构化 evidence 支撑（test path / file diff / behavior demo / reviewer signoff）；辅助 evaluator 在 v1 不引入。
+- **不引入新工具**：不注册 `goal_create` / `goal_complete` / `goal_evaluate` / `goal_lookup` / `goal_promote` 等 plugin tool；由 `tests/agents/goal-contract-non-expansion.test.ts` 强制守护。
+- **不引入新 task 字段**：plan task 节点字段 (File / Test / Depends / Domain / Atlas-impact / Review policy / Coupling surface / Reused wheels / New wheel justification) 保持不变；Goal Contract slice 是 context-brief 内的字段，不是 task 节点字段。
+- **不引入新 byte-identical 镜像**：仅复用 brainstormer ↔ commander 既有 `<effect-first-reporting>` 镜像（已被 `tests/agents/effect-first-reporting.test.ts` 守护）；其它 prompt 块各自只存在于一个 agent prompt 中。
+- **不引入覆盖率仪表盘 / completion percentage**：状态是离散五态，不是百分比；不引入 `5/6 AC complete` 数字仪表盘。
+- **不引入 `## Goal Contract` 段格式校验器**：6 项子结构是建议格式，不是机器校验 schema。
+
+### Drift guard
+
+`src/agents/brainstormer.ts` 与 `src/agents/commander.ts` 的 `<effect-first-reporting>` 块内 `<goal-contract-checkoff>` 子块受既有 `tests/agents/effect-first-reporting.test.ts` byte-identical drift-guard 保护。其它 `<goal-contract-section-maintenance>` / `<goal-contract-mapping-rules>` / `<goal-consistency-gate>` 块各自只存在于一个 agent prompt 中，不引入新 byte-identical 镜像；新增 grep-based 单元测试 `tests/agents/goal-contract.test.ts` 守护关键字符串落地，`tests/agents/goal-contract-non-expansion.test.ts` 守护"不引入新工具 / 命令 / DB / loop"四条硬约束。本节是 markdown 镜像，命名和段落顺序需保持一致。
+
 ## Prompt-Tool Contract Drift Guard
 
 micode 在 v3 引入一条结构性约束：任何 `src/agents/**/*.ts` prompt 模板字符串里以反引号 + 命令式上下文（"call X" / "调用 X" / "invoke X" / "use X tool" / "via X"）出现的 callable 名字，必须 ⊆ `src/index.ts` `tool: { ... }` 实际注册的工具名 ∪ 显式 allowlist。Drift guard 单源是 `tests/agents/prompt-tool-contract.test.ts`；allowlist 是该测试文件内一个清楚命名的常量（`PROMPT_CALLABLE_ALLOWLIST`），收录 subagent_type 名、slash command 名、以及文档示例性引用。
