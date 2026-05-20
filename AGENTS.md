@@ -116,7 +116,7 @@ micode 支持在并行 `spawn_agent` fan-out 前做一次可选 Context Capsule 
 
 ### 默认与触发边界
 
-- 默认关闭：`config.subagent.capsuleWarmup.enabled = false`，这是 opt-in 实验能力；只有 primary / coordinator dispatch path 已经决定 fan-out 且配置满足阈值时才可请求 warmup。
+- 默认开启：`config.subagent.capsuleWarmup.enabled = true`；只有 primary / coordinator dispatch path 已经决定 fan-out 且配置满足阈值时才可请求 warmup。
 - coordinator-owned：warmup 只能由 `spawn_agent` runtime / coordinator-owned fan-out preflight 触发；Leaf agents、implementers、reviewers and other workers do NOT trigger capsule warmup。
 - 不改变最终注入：worker 的最终 prompt 仍携带 exact `<context-capsule>...</context-capsule>` block at user prompt TOP before spawn-meta/context-brief/task instructions。
 

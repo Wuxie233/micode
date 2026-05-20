@@ -1,7 +1,7 @@
 /**
  * Public type contract for the optional Context Capsule warmup layer.
  *
- * Warmup is an opt-in, agent-driven prompt-cache experiment that fires the
+ * Warmup is an agent-driven prompt-cache preflight that fires the
  * byte-identical capsule prefix plus a minimal "Reply READY only." instruction
  * before a large parallel fan-out so the provider has a chance to establish a
  * shared upstream prefix cache. It is NOT a session-state fork and does NOT

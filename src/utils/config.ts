@@ -233,8 +233,8 @@ export const config = {
       backoffMs: [200, 500] as readonly number[],
     },
     capsuleWarmup: {
-      /** Master enable switch. False = warmup is never attempted (opt-in experiment). */
-      enabled: false,
+      /** Master enable switch. False = warmup is never attempted. */
+      enabled: true,
       /** Minimum fan-out size required to attempt warmup. */
       fanoutThreshold: 4,
       /** Minimum capsule body byte length required to attempt warmup. */

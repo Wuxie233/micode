@@ -62,7 +62,7 @@ The Context Capsule is an immutable, short-lived working-set artifact that carri
 </safety-boundary>
 
 <warmup-boundary>
-- Capsule warmup is opt-in and coordinator-owned: only primary/coordinator dispatch paths that already decided to fan out may request warmup before fan-out.
+- Capsule warmup is enabled by default and coordinator-owned: only primary/coordinator dispatch paths that already decided to fan out may request warmup before fan-out.
 - Warmup is not a session fork, not resume_subagent, not a live worker, and must not change lifecycle recovery semantics.
 - When used, the warmup request MUST reuse the same byte-identical prefix that will later be injected at the user prompt TOP for workers, then append exactly: Reply READY only.
 - Leaf agents, implementers, reviewers, and other workers NEVER trigger capsule warmup; they only consume injected capsules and report metrics.

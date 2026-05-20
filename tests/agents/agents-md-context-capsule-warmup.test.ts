@@ -26,9 +26,9 @@ describe("project AGENTS.md: Context Capsule Warmup Before Fan-out section", () 
     expect(behavior).toBeGreaterThan(warmup);
   });
 
-  it("documents opt-in coordinator-owned warmup boundaries", () => {
-    expect(section).toContain("config.subagent.capsuleWarmup.enabled = false");
-    expect(section).toContain("opt-in");
+  it("documents default-enabled coordinator-owned warmup boundaries", () => {
+    expect(section).toContain("config.subagent.capsuleWarmup.enabled = true");
+    expect(section).toContain("默认开启");
     expect(section).toContain("coordinator-owned");
     expect(section).toContain("fan-out");
     expect(section).toMatch(/Leaf agents.*do NOT trigger|leaf agents.*NEVER trigger/i);
