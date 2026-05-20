@@ -4,9 +4,7 @@ import { investigatorAgent } from "../../src/agents/investigator";
 
 const PROMPT = investigatorAgent.prompt ?? "";
 const LOWER = PROMPT.toLowerCase();
-const LOOKUP_FIRST_BLOCK =
-  PROMPT.match(/<lookup-first-diagnosis[\s\S]*?<\/lookup-first-diagnosis>/)?.[0] ??
-  "";
+const LOOKUP_FIRST_BLOCK = PROMPT.match(/<lookup-first-diagnosis[\s\S]*?<\/lookup-first-diagnosis>/)?.[0] ?? "";
 const LOOKUP_FIRST_BLOCK_LOWER = LOOKUP_FIRST_BLOCK.toLowerCase();
 
 describe("investigator lookup-first diagnosis (issue #110)", () => {
@@ -71,21 +69,19 @@ describe("investigator lookup-first diagnosis (issue #110)", () => {
   describe("identity preservation", () => {
     it("explicitly preserves read-only identity inside the new block", () => {
       // Find the block body and assert read-only is named inside it (not just elsewhere in prompt).
-      const blockMatch = PROMPT.match(
-        /<lookup-first-diagnosis[\s\S]*?<\/lookup-first-diagnosis>/,
-      );
+      const blockMatch = PROMPT.match(/<lookup-first-diagnosis[\s\S]*?<\/lookup-first-diagnosis>/);
       expect(blockMatch).not.toBeNull();
       const block = (blockMatch?.[0] ?? "").toLowerCase();
       expect(block).toMatch(/read-only/);
     });
 
     it("explicitly forbids collapsing investigator into executor", () => {
-      const blockMatch = PROMPT.match(
-        /<lookup-first-diagnosis[\s\S]*?<\/lookup-first-diagnosis>/,
-      );
+      const blockMatch = PROMPT.match(/<lookup-first-diagnosis[\s\S]*?<\/lookup-first-diagnosis>/);
       const block = (blockMatch?.[0] ?? "").toLowerCase();
       // Either "not a license to act" or the explicit collapse guard wording.
-      expect(block).toMatch(/not\s+a\s+license\s+to\s+act|not\s+collapse|acting\s+on\s+the\s+fix\s+is\s+the\s+executor/);
+      expect(block).toMatch(
+        /not\s+a\s+license\s+to\s+act|not\s+collapse|acting\s+on\s+the\s+fix\s+is\s+the\s+executor/,
+      );
     });
 
     it("forbids quoting secrets from Project Memory entries", () => {

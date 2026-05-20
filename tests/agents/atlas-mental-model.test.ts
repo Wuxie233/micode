@@ -72,18 +72,14 @@ describe("ATLAS_MENTAL_MODEL_PROTOCOL", () => {
 
 describe("ops touchpoint guidance (issue #110)", () => {
   it("Read step names ops / 诊断 as an additional trigger", () => {
-    const readBlock = ATLAS_MENTAL_MODEL_PROTOCOL.match(
-      /<step name="Read">[\s\S]*?<\/step>/,
-    );
+    const readBlock = ATLAS_MENTAL_MODEL_PROTOCOL.match(/<step name="Read">[\s\S]*?<\/step>/);
     expect(readBlock).not.toBeNull();
     const body = readBlock?.[0] ?? "";
     expect(body).toMatch(/ops|诊断/);
   });
 
   it("names the three ops-touchable atlas layers", () => {
-    const readBlock = ATLAS_MENTAL_MODEL_PROTOCOL.match(
-      /<step name="Read">[\s\S]*?<\/step>/,
-    );
+    const readBlock = ATLAS_MENTAL_MODEL_PROTOCOL.match(/<step name="Read">[\s\S]*?<\/step>/);
     const body = readBlock?.[0] ?? "";
     expect(body).toContain("atlas/20-behavior");
     expect(body).toContain("atlas/40-decisions");
@@ -91,9 +87,7 @@ describe("ops touchpoint guidance (issue #110)", () => {
   });
 
   it("preserves leaf-agent brief-first boundary inside the new guidance", () => {
-    const readBlock = ATLAS_MENTAL_MODEL_PROTOCOL.match(
-      /<step name="Read">[\s\S]*?<\/step>/,
-    );
+    const readBlock = ATLAS_MENTAL_MODEL_PROTOCOL.match(/<step name="Read">[\s\S]*?<\/step>/);
     const body = readBlock?.[0] ?? "";
     // Either explicit role-of-leaf-agents cross-reference or brief-first wording.
     expect(body).toMatch(/role-of-leaf-agents|brief-first|不主动调用 atlas_lookup/);

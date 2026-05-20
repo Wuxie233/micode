@@ -73,9 +73,7 @@ describe("project-memory-protocol drift guard", () => {
 describe("ops/runbook prose guidance (issue #110)", () => {
   it("Read step names ops / runbook as a first-class lookup target", () => {
     // Restrict the search to the Read step body to avoid false positives elsewhere.
-    const readBlock = PROJECT_MEMORY_PROTOCOL.match(
-      /<step name="Read">[\s\S]*?<\/step>/,
-    );
+    const readBlock = PROJECT_MEMORY_PROTOCOL.match(/<step name="Read">[\s\S]*?<\/step>/);
     expect(readBlock).not.toBeNull();
     const body = readBlock?.[0] ?? "";
     expect(body).toMatch(/ops|runbook/);
