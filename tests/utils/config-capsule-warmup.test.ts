@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { config } from "@/utils/config";
 
 describe("config.subagent.capsuleWarmup defaults", () => {
-  it("ships disabled by default (opt-in experiment)", () => {
-    expect(config.subagent.capsuleWarmup.enabled).toBe(false);
+  it("ships enabled by default", () => {
+    expect(config.subagent.capsuleWarmup.enabled).toBe(true);
   });
 
   it("uses fanoutThreshold = 4", () => {

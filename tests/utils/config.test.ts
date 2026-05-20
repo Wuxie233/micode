@@ -220,7 +220,7 @@ describe("config utility", () => {
           backoffMs: [200, 500],
         },
         capsuleWarmup: {
-          enabled: false,
+          enabled: true,
           fanoutThreshold: 4,
           capsuleBytesThreshold: 6144,
           timeoutMs: 8000,

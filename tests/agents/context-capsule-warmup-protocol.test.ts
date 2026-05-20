@@ -3,9 +3,9 @@ import { describe, expect, it } from "bun:test";
 import { CONTEXT_CAPSULE_PROTOCOL } from "@/agents/context-capsule-protocol";
 
 describe("Context Capsule warmup protocol", () => {
-  it("defines warmup as opt-in coordinator-owned behavior", () => {
+  it("defines warmup as default-enabled coordinator-owned behavior", () => {
     expect(CONTEXT_CAPSULE_PROTOCOL).toContain("<warmup-boundary>");
-    expect(CONTEXT_CAPSULE_PROTOCOL).toContain("Capsule warmup is opt-in");
+    expect(CONTEXT_CAPSULE_PROTOCOL).toContain("Capsule warmup is enabled by default");
     expect(CONTEXT_CAPSULE_PROTOCOL).toContain("coordinator-owned");
     expect(CONTEXT_CAPSULE_PROTOCOL).toContain("already decided to fan out");
   });

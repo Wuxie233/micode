@@ -33,6 +33,23 @@ const sourceAndTestPathKeys = [
   "tests/agents/agents-md-context-capsule-warmup.test.ts",
 ] as const;
 
+const agentsMdWarmupKeys = [
+  "Context Capsule Warmup Before Fan-out",
+  "Capsule warmup",
+  "默认开启",
+  "spawn_agent",
+  "byte-identical prefix",
+  "Reply READY only.",
+  "fail-open",
+  "session fork",
+  "coordinator",
+  "worker",
+  "fan-out",
+  "latency_ms=<number|unavailable>",
+  "cached_tokens",
+  "unavailable",
+] as const;
+
 const expectContainsAll = (surface: string, keys: readonly string[], label: string) => {
   for (const key of keys) {
     expect(surface, `${label} missing ${key}`).toContain(key);
@@ -55,7 +72,7 @@ describe("Context Capsule warmup drift guard", () => {
       CONTEXT_CAPSULE_PROTOCOL,
       [
         "<warmup-boundary>",
-        "Capsule warmup is opt-in",
+        "Capsule warmup is enabled by default",
         "coordinator-owned",
         "already decided to fan out",
         "Warmup is not a session fork",
@@ -129,27 +146,7 @@ describe("Context Capsule warmup drift guard", () => {
   });
 
   it("keeps AGENTS.md mirror aligned with warmup boundaries and reporting", () => {
-    expectContainsAll(
-      AGENTS_MD,
-      [
-        "Context Capsule Warmup Before Fan-out",
-        "Capsule warmup",
-        "opt-in",
-        "spawn_agent",
-        "byte-identical prefix",
-        "Reply READY only.",
-        "fail-open",
-        "session fork",
-        "coordinator",
-        "worker",
-        "默认关闭",
-        "fan-out",
-        "latency_ms=<number|unavailable>",
-        "cached_tokens",
-        "unavailable",
-      ],
-      "AGENTS.md",
-    );
+    expectContainsAll(AGENTS_MD, agentsMdWarmupKeys, "AGENTS.md");
   });
 
   it("keeps AGENTS.md source and test path references explicit", () => {

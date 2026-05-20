@@ -4,11 +4,11 @@ import { executorAgent } from "@/agents/executor";
 import { octtoAgent } from "@/agents/octto";
 
 describe("octto/executor Context Capsule warmup mentions", () => {
-  it("surfaces octto warmup as opt-in diagnostic without session forking", () => {
+  it("surfaces octto warmup as coordinator-owned diagnostic without session forking", () => {
     const prompt = octtoAgent.prompt ?? "";
 
     expect(prompt).toContain("Capsule warmup diagnostic");
-    expect(prompt).toContain("opt-in");
+    expect(prompt).toContain("coordinator-owned");
     expect(prompt).toContain("not a session fork");
     expect(prompt).toContain("surface it in the terminal report");
   });
