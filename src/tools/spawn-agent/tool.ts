@@ -1,7 +1,11 @@
+import { join } from "node:path";
 import type { PluginInput, ToolDefinition } from "@opencode-ai/plugin";
 import { type ToolContext, tool } from "@opencode-ai/plugin/tool";
 
 import { applyContextCapsulePrefix } from "@/agents/context-capsule/injector";
+import { resolveCapsuleRef } from "@/agents/context-capsule/ref-resolver";
+import { applySpawnTimeCapsuleGuard } from "@/agents/context-capsule/spawn-time-guard";
+import { DEFAULT_CONTEXT_CAPSULE_DIRECTORY } from "@/agents/context-capsule/store";
 import {
   assembleWarmupMetrics,
   decideWarmup,
@@ -88,6 +92,14 @@ const MODEL_UNAVAILABLE_PREFIX = "Model override is not available";
 
 type ResolvedModel =
   | { readonly ok: true; readonly model: ModelReference | null }
+  | { readonly ok: false; readonly message: string };
+
+export type ResolvedTaskCapsule =
+  | {
+      readonly ok: true;
+      readonly contextCapsule: NonNullable<AgentTask["contextCapsule"]> | null;
+      readonly source: "ref" | "legacy" | "none";
+    }
   | { readonly ok: false; readonly message: string };
 
 function resolveTaskModel(task: AgentTask, available: ReadonlySet<string>): ResolvedModel {
@@ -260,6 +272,46 @@ function logModelOverride(ctx: PluginInput, task: AgentTask, model: ModelReferen
 
 function buildEmptyReadReason(totalAttempts: number): string {
   return `${EMPTY_OUTPUT_REASON_PREFIX} ${totalAttempts} read attempt(s)`;
+}
+
+function formatUnknownDetail(detail: unknown): string {
+  if (typeof detail === "string") return detail;
+  try {
+    return JSON.stringify(detail);
+  } catch {
+    return String(detail);
+  }
+}
+
+function taskWithResolvedCapsule(task: AgentTask, capsule: NonNullable<AgentTask["contextCapsule"]> | null): AgentTask {
+  if (capsule === null) {
+    const { contextCapsule: _contextCapsule, ...withoutCapsule } = task;
+    return withoutCapsule;
+  }
+  return { ...task, contextCapsule: capsule };
+}
+
+export async function resolveTaskCapsule(ctx: PluginInput, task: AgentTask): Promise<ResolvedTaskCapsule> {
+  if (!task.contextCapsule) return { ok: true, contextCapsule: null, source: "none" };
+
+  const resolved = await resolveCapsuleRef(task.contextCapsule, {
+    workdir: ctx.directory,
+    capsuleStoreDir: join(ctx.directory, DEFAULT_CONTEXT_CAPSULE_DIRECTORY),
+  });
+  if (!resolved.ok) {
+    return { ok: false, message: `capsule ref resolve failed: ${resolved.reason} (${resolved.detail})` };
+  }
+
+  const guarded = applySpawnTimeCapsuleGuard({ capsule: resolved.capsule, source: resolved.source });
+  if (!guarded.ok) {
+    return {
+      ok: false,
+      message: `capsule spawn-time guard failed: ${guarded.reason} (${formatUnknownDetail(guarded.detail)})`,
+    };
+  }
+
+  const { source: _source, ...contextCapsule } = guarded.capsule;
+  return { ok: true, contextCapsule, source: resolved.source };
 }
 
 function formatSeconds(ms: number): string {
@@ -788,6 +840,7 @@ export interface WarmupBeforeFanoutDeps {
     readonly model: WarmupTargetModel;
     readonly timeoutMs: number;
   }) => Promise<WarmupRunnerResult>;
+  readonly resolveTaskCapsule?: (task: AgentTask) => Promise<ResolvedTaskCapsule>;
   readonly now: () => number;
   readonly recognizeError?: (e: unknown) => WarmupRecognizedError | null;
 }
@@ -941,14 +994,23 @@ export async function runWarmupBeforeFanoutForTest(
   tasks: readonly AgentTask[],
   deps: WarmupBeforeFanoutDeps,
 ): Promise<{ metrics: WarmupMetrics; diagnosticLine: string | null }> {
-  const context = buildWarmupContext(tasks, deps);
-  const decision = buildWarmupDecision(tasks, deps, context, null);
-
-  if (decision.verdict === "skip") {
-    return buildWarmupOutcome(tasks, deps, context, decision, null);
+  const effectiveTasks: AgentTask[] = [];
+  for (const task of tasks) {
+    const resolved = deps.resolveTaskCapsule
+      ? await deps.resolveTaskCapsule(task)
+      : { ok: true as const, contextCapsule: task.contextCapsule ?? null, source: "none" as const };
+    if (!resolved.ok) throw new Error(resolved.message);
+    effectiveTasks.push(taskWithResolvedCapsule(task, resolved.contextCapsule));
   }
 
-  return runWarmupAttempt(tasks, deps, context, decision);
+  const context = buildWarmupContext(effectiveTasks, deps);
+  const decision = buildWarmupDecision(effectiveTasks, deps, context, null);
+
+  if (decision.verdict === "skip") {
+    return buildWarmupOutcome(effectiveTasks, deps, context, decision, null);
+  }
+
+  return runWarmupAttempt(effectiveTasks, deps, context, decision);
 }
 
 function toWarmupTargetModel(model: ModelReference): WarmupTargetModel {
@@ -1084,14 +1146,21 @@ const dispatchTasks = async (
   extCtx: ExtendedContext,
   options: ResolvedSpawnAgentToolOptions,
 ): Promise<string> => {
-  if (tasks.length === 1) {
-    const onlyTask = tasks[0];
+  const effectiveTasks: AgentTask[] = [];
+  for (const task of tasks) {
+    const capsule = await resolveTaskCapsule(ctx, task);
+    if (!capsule.ok) return `${FAILURE_HEADER}\n\n${capsule.message}`;
+    effectiveTasks.push(taskWithResolvedCapsule(task, capsule.contextCapsule));
+  }
+
+  if (effectiveTasks.length === 1) {
+    const onlyTask = effectiveTasks[0];
     extCtx.metadata?.({ title: `Running ${onlyTask.agent}...` });
     const result = await runAgent(ctx, onlyTask, extCtx, options);
     return formatSpawnResults([result]);
   }
-  const warmup = await runWarmupBeforeFanout(ctx, tasks, extCtx, options);
-  const output = await runParallelAgents(ctx, tasks, extCtx, options);
+  const warmup = await runWarmupBeforeFanout(ctx, effectiveTasks, extCtx, options);
+  const output = await runParallelAgents(ctx, effectiveTasks, extCtx, options);
   return warmup.diagnosticLine === null ? output : `${output}\n\n${warmup.diagnosticLine}`;
 };
 
