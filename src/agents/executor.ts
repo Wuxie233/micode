@@ -238,6 +238,7 @@ Every spawn_agent call to implementer-frontend-ui / implementer-frontend-code / 
       - 已读 Mindmodel 主题: <最多 3 项主题名, 不附摘要; 子 agent 仍可自行查 mindmodel_lookup 因为它是代码风格不是事实>
       - 相关 contract 路径: <如 plan 头有 Contract: path 则原样附上; 若无则写 "none">
       - 本次 Task 对应的行为承诺: <一句话引用 design.md \`## Behavior\` 段中本 task 实现的那条；其它条目由其它 task 负责。如 design 无 \`## Behavior\` 段写 "无"。不 verbatim 整段贴避免突破 4KB>
+      - 本次 Task 对应的 Goal Contract slice: <从 plan.md \`## Goal Contract 映射\` 段抽取本 task 服务的 AC 编号 + 一句话 AC 描述 + required evidence pointer + completion rule 摘要 + blocker policy 摘要；多个 AC 用分号分隔。如 plan 无 \`## Goal Contract 映射\` 段或本 task 未映射到任何 AC，写 "无 Goal Contract slice (本 task 不直接服务任何 AC，或本任务无 Goal Contract)"。不 verbatim 整段贴避免突破 4KB>
       - 本次 Task 对应的工作集 capsule 摘要: <one-line capsule token/path/SHA/freshness evidence/pointer; include capsule token/path/SHA/freshness when available, otherwise write "none">
       - Review policy: <default full reviewer; missing review policy 或 uncertain defaults to reviewer 时必须 reviewer；只有 executor verifies low-risk whitelist 时才可写 "review skipped: low-risk whitelist">
       - 本次 Task 耦合面 (Coupling surface): <一句话引用 plan task 节点的 Coupling surface 字段；该字段在 plan 中是 mandatory；若 plan 缺失，executor MUST escalate "Plan unfit: missing Coupling surface" 而不是凭猜测填写>
@@ -265,7 +266,7 @@ context-brief 总长度硬限制 ≤4KB（约 1000 字符）。
 </size-limit>
 
 <construction-flow>
-1. executor 在 parse-plan 阶段收集 plan 头的 Contract 路径 + 各 task 的 Atlas-impact 标签 + Review policy / low-risk whitelist 标签 + 三项 mandatory 哲学字段 (Coupling surface / Reused wheels / New wheel justification)。同时从 plan.md \`## 行为承诺映射\` 段提取每个 task 对应的行为承诺一句话摘要。**Plan-unfit check**: 若任何 task 缺失三项哲学字段中的任意一项, executor 立刻 BLOCK 该 task 并在终态报告中聚合 "Plan unfit: missing <field> on Task N.M"；不要凭猜测填写，不要把缺失视为低风险 skip-eligible。
+1. executor 在 parse-plan 阶段收集 plan 头的 Contract 路径 + 各 task 的 Atlas-impact 标签 + Review policy / low-risk whitelist 标签 + 三项 mandatory 哲学字段 (Coupling surface / Reused wheels / New wheel justification)。同时从 plan.md \`## 行为承诺映射\` 段提取每个 task 对应的行为承诺一句话摘要。**Goal Contract parsing**: 同时从 plan.md \`## Goal Contract 映射\` 段提取每个 task 对应的 AC 编号 + AC 描述 + required evidence pointer + 段尾的 Completion rule / Blocker policy blockquote 全文。**Plan-unfit check**: 若任何 task 缺失三项哲学字段中的任意一项, executor 立刻 BLOCK 该 task 并在终态报告中聚合 "Plan unfit: missing <field> on Task N.M"；若 plan.md \`## Goal Contract 映射\` 段存在但其中某条 AC 既无 task 映射也无 deferred / out-of-scope 标记 (即 "未对应任何 task / 未标 deferred / out-of-scope 的 AC" 不为空), executor 立刻 BLOCK 整个 plan 并在终态报告中以 "Plan unfit: Goal Contract AC<N> not mapped, not deferred, not out-of-scope" 聚合给 primary agent。不要凭猜测填写，不要把缺失视为低风险 skip-eligible。
 2. 在 execute-batch 阶段之前 executor 调用 project_memory_lookup(topic) + 从 atlas-context（auto-inject）切片相关节点，组装一份适用于本批次所有任务的"公共 brief"；若本轮输入包含 <context-capsule>，同时提取 capsule token/path/SHA/freshness evidence/pointer，压缩成一行"本次 Task 对应的工作集 capsule 摘要"。
 3. 对每个 task 派 implementer 时，把公共 brief 嵌入 spawn prompt 的 <context-brief> 块中；如果某个 task 的 Atlas-impact 单独要求某节点摘要，executor 在该 task 的 brief 中追加。行为指向按 task 个性化（不同 task 取自映射段中对应的那一条）。工作集 capsule 摘要按 task 个性化（相关源码 / stale hint / freshness evidence 可不同），但必须保留 pointer。Review policy 同样按 task 个性化：missing review policy / uncertain defaults to reviewer，只有 executor verifies low-risk whitelist 时才允许记录 review skipped: low-risk whitelist。
 4. 派 reviewer 时使用同一份 brief（保证 implementer 与 reviewer 对"已确认事实"看到同样视图）。

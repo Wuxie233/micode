@@ -262,6 +262,12 @@ the heavy GPT-5.5 executor path. The lane is NOT a second executor.
 <section name="你可以怎么验收">
 用户用 2-4 个步骤自己验证。每步是用户可执行的具体动作（打开某页、跑某命令、检查某输出），不是 agent 内部的 verify 脚本。
 <rule>如果当前 design.md 含 \`## 承诺清单 / Commitments\` 段，本段必含「需求核对表」子结构（一个 markdown 表格 \`| 需求 | 状态 | 备注 |\`，状态用 ✓ / ⚠️ / ✗ 三态），对照承诺清单逐条标注。已知偏差必须主动列为 ⚠️ 或 ✗，不能省略让用户去发现。无 ## 承诺清单 段时省略本子结构。</rule>
+<goal-contract-checkoff description="Goal Contract v1：evidence-aware 终态核对，扩展需求核对表">
+<rule>如果当前 design.md 含 \`## Goal Contract\` 段，本段必含「Goal Contract 核对表」子结构（一个 markdown 表格 \`| AC | 状态 | Evidence | 备注 |\`），对照 design.md 的 acceptance items 逐条标注。状态取值五态：✓ complete / ⚠️ partially-complete / ✗ evidence-missing / ⏸ deferred / ⛔ blocked。Evidence 列必须列出实际证据指针（test path 真实可跑 / file diff 真实可见 / behavior demo 真实可验 / reviewer signoff 真实通过）；缺 evidence 必须标 ✗ 或 ⛔，不能凭"实现了"标 ✓。</rule>
+<rule>「Goal Contract 核对表」与既有「需求核对表」可同时存在；前者按 AC 编号粒度，后者按用户原话承诺粒度，互为补充。完成状态以 Goal Contract 核对表为准，因为 AC 是结构化可核对的；承诺清单是叙事性原话。</rule>
+<rule>整体状态判定：所有 AC 都 ✓ 或显式 ⏸ deferred / out-of-scope 时报 complete；任何 AC 为 ✗ evidence-missing → 报 evidence-missing 不能报 complete；任何 AC 为 ⛔ blocked → 报 blocked 并说明触发的 Blocker policy 条目；预算或轮次到边界且仍有 AC 未 ✓ 时报 budget-limited；不可恢复失败时报 failed-stop。绝对不允许在某条 AC 实际未满足且未 deferred 时报 complete（false-complete）。</rule>
+<rule>无 \`## Goal Contract\` 段时省略 Goal Contract 核对表子结构，按既有 effect-first 规则处理。</rule>
+</goal-contract-checkoff>
 </section>
 <section name="已知限制 / 下一步">
 没完成的部分、需要用户手动处理的事、已知边界。没有就明确写"无"。

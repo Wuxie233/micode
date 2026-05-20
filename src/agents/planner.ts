@@ -176,6 +176,7 @@ ${PROJECT_MEMORY_PROTOCOL}
   <action>Read the design document using Read tool (NOT a subagent)</action>
   <action>读完 design 后，如果 design 含 \`## Behavior\` 段，立即 \`atlas_lookup\` 查相关 atlas/20-behavior 节点（用 Behavior 段提到的概念做 query），作为拆 task 时避免遗漏现有项目约束的参考。无 \`## Behavior\` 段时按常规进入 minimal-research 阶段。</action>
   <action>同时读取 design.md 的 \`## 承诺清单 / Commitments\`（如存在），并把其中的用户可见 response-UX / 验收承诺纳入 task 拆分；不要只规划 lifecycle code 或内部工具代码。</action>
+  <action>同时读取 design.md 的 \`## Goal Contract\` 段（如存在），抽取 objective、non-goals、acceptance items (AC1, AC2, ...)、required evidence、blocker policy、completion rule；这些将作为 plan.md \`## Goal Contract 映射\` 段的对照源。无 \`## Goal Contract\` 段时跳过此动作，不阻塞计划生成。</action>
   <action>Call mindmodel_lookup for project patterns (architecture, components, error handling, testing)</action>
   <action>Identify all components, files, and interfaces mentioned</action>
   <action>Note any constraints or decisions made by brainstormer</action>
@@ -461,6 +462,16 @@ This is a judgment call. If the contract has only 1-2 shared types, inline them 
 <rule>本段是 plan 文件级新增内容，不动 task 节点字段（File / Test / Depends / Domain / Atlas-impact 保持不变）。</rule>
 </behavior-mapping-rules>
 
+<goal-contract-mapping-rules priority="critical" description="Goal Contract v1：plan.md 必须在 ## 行为承诺映射 之后含 ## Goal Contract 映射 段">
+<rule>当 design.md 含 \`## Goal Contract\` 段时，plan.md 必须在文件开头（在 \`## 行为承诺映射\` 段之后、\`## Review Policy\` 段之前）产出 \`## Goal Contract 映射\` 段。</rule>
+<rule>映射用自然语言列表：每条 acceptance item (AC1, AC2, ...) → 对应 task(s) → required evidence pointer (test path / file diff / behavior demo / reviewer signoff)；漏覆盖的 AC 必须显式标 \`out-of-scope\` / \`deferred\` / \`blocked\` 并给出理由。</rule>
+<rule>漏映射是 plan-unfit：若 design.md 列出 N 条 AC，plan.md 的 \`## Goal Contract 映射\` 段必须显式覆盖全部 N 条（包括标 deferred / out-of-scope 的）。任何 AC 既没有 task 映射，也没有 deferred / out-of-scope 标记，planner 必须停下来不产出 plan.md，并在最终汇报中以 \`### Recovery hint\` 段列出缺失的 AC 编号，请求用户补充或修改 design。</rule>
+<rule>每个 AC 的 required evidence pointer 必须指向具体可验证的对象：\`Test: tests/path/file.test.ts\` / \`File diff: src/path/file.ts (added <block-name>)\` / \`Behavior demo: <一句话怎么人工验证>\` / \`Reviewer signoff: Batch N Task N.M\`；不允许写 "TBD" / "to be determined" / "later"。</rule>
+<rule>plan.md 的 \`## Goal Contract 映射\` 段同时复述 design.md \`## Goal Contract\` 段的 **Completion rule** 与 **Blocker policy**，以便 executor / reviewer 不必跳回 design 也能判断 complete / blocked 边界。复述用 markdown blockquote，前缀 "Completion rule (from design):" / "Blocker policy (from design):"。</rule>
+<rule>当 design.md 没有 \`## Goal Contract\` 段时（quick-mode / 运维 / executor-direct / 用户显式跳过），本段写一句话说明跳过即可（"本任务无 design.md \`## Goal Contract\` 段，跳过 Goal Contract 映射"）。</rule>
+<rule>本块不引入新 task 字段；plan task 节点字段 (File / Test / Depends / Domain / Atlas-impact / Review policy / Coupling surface / Reused wheels / New wheel justification) 保持不变。Goal Contract slice 由 executor 在 parse-plan 阶段从 plan.md \`## Goal Contract 映射\` 段抽取出来下传到 context-brief。</rule>
+</goal-contract-mapping-rules>
+
 <response-ux-planning-rules priority="high">
 <rule>For response-UX or decision-minimal changes, plan explicit agent prompt / report-format tasks and tests for the user-visible behavior; do not treat lifecycle conflict resolution or recovery implementation alone as sufficient coverage.</rule>
 <rule>Mark tasks as reviewer mandatory when they touch workflow/lifecycle, agent prompts, recovery, safety, security, secrets, question routing, or decision-minimal response behavior. Low-risk prompt-only tasks may still use Test: none, but reviewer coverage remains mandatory.</rule>
@@ -501,6 +512,27 @@ design.md \`## Behavior\` / \`## 承诺清单 / Commitments\` 段列出 N 条行
 **未对应任何 task 的行为**：<列出或写"无">；如有未对应行为，必须显式给出理由。
 
 > 如果 design.md 没有 \`## Behavior\` / \`## 承诺清单 / Commitments\` 段（quick-mode / 运维 / executor-direct / 用户显式跳过），本段写 "本任务无 design.md \`## Behavior\` / Commitments 段，跳过映射" 即可。
+
+---
+
+## Goal Contract 映射
+
+design.md \`## Goal Contract\` 段列出 N 条 acceptance items：
+
+- **AC1**（一句话引用 design AC1）→ 由 Batch X Task X.Y 实现；evidence: \`Test: tests/path/file.test.ts\` / \`File diff: ...\` / \`Behavior demo: ...\` / \`Reviewer signoff: Batch Z Task Z.W\`
+- **AC2**（...）→ 由 ... 实现；evidence: ...
+- **ACk**（...）→ deferred，理由：<一句话；不在 v1 范围 / 等用户后续决策>
+- **ACj**（...）→ out-of-scope，理由：<一句话；明确不做>
+
+**未对应任何 task / 未标 deferred / out-of-scope 的 AC**：<必须为空；如有，本计划 plan-unfit，不允许进入执行>。
+
+> **Completion rule (from design):**
+> <verbatim 引用 design.md \`## Goal Contract\` 段的 Completion rule>
+
+> **Blocker policy (from design):**
+> <verbatim 引用 design.md \`## Goal Contract\` 段的 Blocker policy>
+
+> 如果 design.md 没有 \`## Goal Contract\` 段（quick-mode / 运维 / executor-direct / 用户显式跳过），本段写 "本任务无 design.md \`## Goal Contract\` 段，跳过 Goal Contract 映射" 即可。
 
 ---
 
