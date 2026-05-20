@@ -452,6 +452,41 @@ micode 给 `executor-direct` / direct-execution 加一条窄的 prompt 契约：
 
 Prompt 单源在 `src/agents/executor-direct.ts` 的 `<script-granularity-guard>` 块。`src/agents/commander.ts` 与 `src/agents/brainstormer.ts` 的 `<output-class name="direct-execution">` 块各自追加一段同义说明用于路由层 cross-reference，但不引入 byte-identical 镜像；`tests/agents/executor-direct-script-granularity.test.ts` 用 grep-based 关键字符串守护：single session / one subagent session / not one bash command / not one generated script / native read/edit/write / per-operation tool cadence / discovery + mutation + verification + reporting 等 token 必须同时出现在 prompt 源、两个 coordinator 的 `direct-execution` 块、以及本节中。本节是 markdown 镜像，命名与段落顺序需保持一致。
 
+## Reuse-First Ops Preflight (executor-direct / investigator)
+
+micode 在 `executor-direct` 与 `investigator` 两个 ops / 诊断入口加入 reuse-first preflight：在 Execution Envelope 或 hypothesis 形成之后、broad file/log/grep 之前，先调 `project_memory_lookup`（必要时 `atlas_lookup`）查本地已沉淀的相关结论；命中作为 discovery hint 或 hypothesis，再用最小 on-site 复核命令验证，避免每次同类 ops 任务都重新探索一遍。完整 prompt 协议块单源在 `src/agents/executor-direct.ts` 的 `<reuse-first-ops-preflight>` 与 `src/agents/investigator.ts` 的 `<lookup-first-diagnosis>`；shared 协议补充在 `src/agents/project-memory-protocol.ts` Read 段（ops/runbook prose guidance）和 `src/agents/atlas-mental-model.ts` Read 段（ops touchpoint guidance）。本节是 AGENTS.md markdown 镜像。
+
+### 行为承诺
+
+- 同一对话或不同对话里出现相似 ops 任务时，`executor-direct` / `investigator` 在动手前先查本地 Project Memory（必要时 Atlas）。
+- 命中作为 discovery hint 或 hypothesis：再执行最小现场复核（safe_recheck），不机械套旧 runbook。
+- 不命中或现场证据与历史结论冲突时，输出 `Project Memory observation: stale-suspected`，回到广探索路径，不静默套旧 fact。
+- destructive / restart / commit / push / deploy 仍需用户显式授权；命中历史 runbook 不等于自动执行。
+- mutation / reviewer 路径仍然 targeted-read 目标文件，命中本地记忆不替代验证。
+- 终态汇报里能直接看出：复用了哪些事实、跳过了哪些重复探索、做了哪些 targeted 复核。
+
+### Project Memory ops prose guidance
+
+ops / runbook 类条目正文建议（prose，不强制 schema）写明：`applies_when`、`evidence_pointer`、`safe_recheck_command`、`invalidation_triggers`、`last_verified_at`。工具不校验这五个字段；它们只是给 agent 自然语言阅读的指引。本约定单源在 `src/agents/project-memory-protocol.ts` 的 `<step name="Read">` 段。
+
+### Atlas ops touchpoint guidance
+
+ops / 诊断类任务若触及 `atlas/20-behavior` / `atlas/40-decisions` / `atlas/50-risks` 节点，coordinator / 直达 ops 入口 SHOULD 先 `atlas_lookup` 再决定是否广读源码。leaf agent 仍 brief-first，不主动调用 `atlas_lookup`（既有 `role-of-leaf-agents` 约束不变）。本约定单源在 `src/agents/atlas-mental-model.ts` 的 `<step name="Read">` 段。
+
+### 不引入
+
+- 不引入新知识层；继续用 Project Memory + Atlas + Context Capsule + Mindmodel。
+- 不下沉到 leaf：implementer-* / reviewer 默认仍 brief-first，不主动 lookup。
+- 不强制 ops 条目 schema 校验；五个字段是 prose guidance。
+- 不引入新 byte-identical mirror；本节是 markdown-only 镜像，drift 由 grep-based 测试守护。
+- 不放松 destructive / restart / commit / push / deploy 用户授权要求。
+- 不放松 mutation / reviewer 的 targeted-read 安全线。
+- 不自动 persist raw 日志 / secrets / credentials / private URLs / UUIDs / IPs。
+
+### Drift guard
+
+Prompt 单源在 `src/agents/executor-direct.ts`、`src/agents/investigator.ts`、`src/agents/project-memory-protocol.ts`、`src/agents/atlas-mental-model.ts`。drift 由 `tests/agents/executor-direct-reuse-first-ops.test.ts`、`tests/agents/investigator-reuse-first-ops.test.ts`、`tests/agents/project-memory-protocol.test.ts`（扩展）、`tests/agents/atlas-mental-model.test.ts`（扩展）、`tests/agents/agents-md-reuse-first-ops.test.ts`（本节镜像 grep guard）共同守护。本节是 markdown 镜像，命名和段落顺序需保持一致。
+
 ## Knowledge Bootstrap Commands
 
 micode 提供三条零参数 orchestrator 命令，用单一入口建立 / 大更新 / 体检三层项目知识库 (`/init` → `ARCHITECTURE.md` + `CODE_STYLE.md`；`/mindmodel` → `.mindmodel/`；`/atlas-init` → `atlas/`)。三条命令均路由到 `knowledge-bootstrap-orchestrator` agent，由该 agent 按 mode 串行调度现有 `project-initializer` / `mm-orchestrator` / `atlas-initializer` 子流程。

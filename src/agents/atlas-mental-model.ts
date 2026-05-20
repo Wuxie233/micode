@@ -56,6 +56,8 @@ leaf agent（implementer-frontend-ui / implementer-frontend-code / implementer-b
 优先关注：00-index、相关 10-impl、20-behavior、40-decisions、50-risks。
 把读到的节点 + 关键摘要写进终态 "本次知识上下文 - 读取" 一行。
 若 atlas-context 缺失或 atlas_lookup 返回 vault 未初始化，记录 status=cannot-assess 并继续主任务，不阻塞。
+ops / 诊断类任务若触及 atlas/20-behavior（用户可见行为）/ atlas/40-decisions（已记录决策）/ atlas/50-risks（已知风险）节点，coordinator / 直达 ops 入口 SHOULD 先 atlas_lookup 相关节点，再决定是否广读源码。
+本边界不下沉到 leaf：implementer-* / reviewer 仍然 brief-first，不主动调用 atlas_lookup（既有 role-of-leaf-agents 约束不变）。
 </step>
 
 <step name="Maintain">

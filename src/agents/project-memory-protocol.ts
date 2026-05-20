@@ -57,6 +57,11 @@ leaf agent 永远不调用 project_memory_promote / project_memory_forget。
 - 执行阶段：executor 把读到的关键条目摘要塞进 context-brief 下传 leaf。
 把读到的条目 + 主题写进终态 "本次知识上下文 - 读取"。
 若 vault 未初始化或 lookup 失败，记录 status=cannot-assess 并继续，不阻塞。
+ops / runbook 类任务（部署 / 重启 / 验证 / 配置微调 / 重复诊断）在动手前 SHOULD 先 project_memory_lookup，topic 组合 service 名 + error code + 关键文件路径关键词。
+命中相关 decision / lesson / risk / runbook 时作为 discovery hint，再在现场用最小复核命令（safe_recheck）确认仍然成立，不直接套旧 runbook 动手。
+ops / runbook 条目正文建议（prose guidance，不强制 schema）写明：applies_when（适用条件）、evidence_pointer（证据来源 file:line / log path / lifecycle issue）、safe_recheck_command（现场最小复核命令）、invalidation_triggers（会让结论失效的变化）、last_verified_at（上次确认日期）。
+工具不校验这五个字段；它们只是给 agent 自然语言阅读的指引。
+lookup 命中但现场证据与历史结论冲突时，输出 "Project Memory observation: stale-suspected" 一行，回到广探索路径，不静默套旧 fact。
 </step>
 
 <step name="Maintain">
