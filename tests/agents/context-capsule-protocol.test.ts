@@ -18,6 +18,29 @@ The Context Capsule is an immutable, short-lived working-set artifact that carri
 - Task-specific deltas stay after the capsule. Existing <context-brief> remains the per-task executor/reviewer contract and must not be replaced by the capsule.
 </injection-contract>
 
+<tool-mediated-ref-injection>
+- Primary/coordinator agents (brainstormer / commander / octto / planner /
+  executor) MAY pass a capsule REFERENCE — path, sha, and token only — to
+  spawn_agent.contextCapsule and leave the \`content\` field empty. The
+  spawn_agent tool will read the referenced capsule from the on-disk
+  context-capsule store, re-verify sha and token, run the spawn-time
+  safety guard (secret scan + size budget), and render the final
+  <context-capsule>...</context-capsule> prefix internally.
+- This saves parent-agent OUTPUT cost and tool-argument payload, because
+  the parent no longer emits the full capsule body as an argument.
+- Legacy callers MAY still pass the full body in the \`content\` field. The
+  spawn-time safety guard runs in BOTH paths; the legacy path is not a
+  bypass.
+- If both \`content\` AND a contradicting \`path\`+\`sha\`+\`token\` ref are
+  provided, the tool fails closed (\`ref_and_content_conflict\`). Callers
+  must pick exactly one mode per task.
+- Tool-mediated ref injection is MVP-scoped to spawn_agent only. Built-in Task and executor context-brief are not covered by this round.
+- The shared \`<context-capsule>\` prefix injected into each fan-out worker
+  remains byte-identical, exactly as required by <injection-contract>
+  above. The resolver runs once per task before warmup decision-making so
+  warmup and per-task injection see the same body.
+</tool-mediated-ref-injection>
+
 <dispatch-trigger>
 - Capsule lookup and generation are required on v2 dispatch paths: find-before/build-after dispatch, 派遣前查找+复用、派遣后生成.
 - Covered dispatch triggers are parallel-fanout, single-subagent, and executor-direct.

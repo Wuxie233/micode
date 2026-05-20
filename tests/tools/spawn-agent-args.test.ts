@@ -105,6 +105,72 @@ describe("normalizeSpawnAgentArgs", () => {
         expect(outcome.tasks).toEqual([taskWithCapsule]);
       }
     });
+
+    it("accepts legacy content-bearing contextCapsule payloads", () => {
+      const taskWithLegacyCapsule = {
+        ...sampleTask,
+        contextCapsule: {
+          path: "thoughts/shared/context-capsules/capsule.md",
+          sha: "abc123",
+          token: "capsule-token",
+          content: "# Working context\n\nLegacy inline content.",
+        },
+      };
+
+      const outcome = normalizeSpawnAgentArgs({ agents: [taskWithLegacyCapsule] });
+
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) {
+        expect(outcome.tasks).toEqual([taskWithLegacyCapsule]);
+      }
+    });
+
+    it("accepts ref-only contextCapsule payloads with empty content", () => {
+      const taskWithRefOnlyCapsule = {
+        ...sampleTask,
+        contextCapsule: {
+          path: "thoughts/shared/context-capsules/capsule.md",
+          sha: "abc123",
+          token: "capsule-token",
+          content: "",
+        },
+      };
+
+      const outcome = normalizeSpawnAgentArgs({ agents: [taskWithRefOnlyCapsule] });
+
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) {
+        expect(outcome.tasks).toEqual([taskWithRefOnlyCapsule]);
+      }
+    });
+
+    it("keeps contextCapsule optional", () => {
+      const outcome = normalizeSpawnAgentArgs({ agents: [sampleTask] });
+
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) {
+        expect(outcome.tasks).toEqual([sampleTask]);
+      }
+    });
+
+    it("allows empty contextCapsule identity fields at schema layer", () => {
+      const taskWithEmptyIdentityCapsule = {
+        ...sampleTask,
+        contextCapsule: {
+          path: "",
+          sha: "",
+          token: "",
+          content: "",
+        },
+      };
+
+      const outcome = normalizeSpawnAgentArgs({ agents: [taskWithEmptyIdentityCapsule] });
+
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) {
+        expect(outcome.tasks).toEqual([taskWithEmptyIdentityCapsule]);
+      }
+    });
   });
 
   describe("stringified accepted shapes", () => {
@@ -238,6 +304,14 @@ describe("normalizeSpawnAgentArgs", () => {
             },
           },
         ],
+      });
+
+      expect(outcome).toEqual({ ok: false, message: INVALID_ARGS_MESSAGE });
+    });
+
+    it("rejects non-object contextCapsule", () => {
+      const outcome = normalizeSpawnAgentArgs({
+        agents: [{ ...sampleTask, contextCapsule: "capsule-token" }],
       });
 
       expect(outcome).toEqual({ ok: false, message: INVALID_ARGS_MESSAGE });

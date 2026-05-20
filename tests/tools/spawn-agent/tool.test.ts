@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { PluginInput } from "@opencode-ai/plugin";
 
+import { createCapsuleToken, hashText, renderCapsuleDocument } from "@/agents/context-capsule/format";
+import { DEFAULT_CONTEXT_CAPSULE_DIRECTORY } from "@/agents/context-capsule/store";
+import type { ContextCapsuleFrontmatter } from "@/agents/context-capsule/types";
 import { createPreservedRegistry } from "@/tools/spawn-agent/registry";
 import { createSpawnSessionRegistry } from "@/tools/spawn-agent/spawn-session-registry";
-import { createSpawnAgentTool } from "@/tools/spawn-agent/tool";
+import { createSpawnAgentTool, resolveTaskCapsule } from "@/tools/spawn-agent/tool";
 import { SPAWN_OUTCOMES } from "@/tools/spawn-agent/types";
 import { VERIFIER_CONFIDENCE, VERIFIER_DECISIONS } from "@/tools/spawn-agent/verifier-types";
 
@@ -35,6 +40,23 @@ const EXPLICIT_TASK = {
   prompt: `<spawn-meta task-id="${TASK_ID}" run-id="${RUN_ID}" generation="2" />\n${PROMPT}`,
   description: DESCRIPTION,
 } as const;
+
+function capsuleFrontmatter(overrides: Partial<ContextCapsuleFrontmatter> = {}): ContextCapsuleFrontmatter {
+  return {
+    lifecycle_issue: 112,
+    branch: "issue-112-context-capsule-ref",
+    head_sha: "abc123",
+    worktree: DIRECTORY,
+    created_at: "2026-05-21T00:00:00.000Z",
+    source_files: ["src/tools/spawn-agent/tool.ts"],
+    source_hashes: { "src/tools/spawn-agent/tool.ts": "tool-hash" },
+    conversation_anchor: null,
+    generated_by: null,
+    dispatch_kind: null,
+    parent_capsule: null,
+    ...overrides,
+  };
+}
 
 interface CreateRequest {
   readonly body: { readonly title?: string };
@@ -116,6 +138,63 @@ describe("spawn-agent tool internal sessions", () => {
 
   afterEach(() => {
     consoleLogSpy.mockRestore();
+  });
+
+  it("maps capsule ref resolver failures before prompt assembly", async () => {
+    const ctx = createCtx(
+      SUCCESS_OUTPUT,
+      mock(async () => ({})),
+    );
+
+    const result = await resolveTaskCapsule(ctx, {
+      ...TASK,
+      contextCapsule: {
+        path: join(DEFAULT_CONTEXT_CAPSULE_DIRECTORY, "missing.md"),
+        sha: "missing-sha",
+        token: "missing-token",
+        content: "",
+      },
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      message: `capsule ref resolve failed: capsule_file_missing (Capsule file does not exist: ${join(
+        DIRECTORY,
+        DEFAULT_CONTEXT_CAPSULE_DIRECTORY,
+        "missing.md",
+      )})`,
+    });
+    expect(ctx.client.session.create.mock.calls).toHaveLength(0);
+    expect(ctx.client.session.prompt.mock.calls).toHaveLength(0);
+  });
+
+  it("maps capsule spawn-time guard failures before prompt assembly", async () => {
+    const store = join(DIRECTORY, DEFAULT_CONTEXT_CAPSULE_DIRECTORY);
+    const path = join(store, "secret.md");
+    const fm = capsuleFrontmatter();
+    const document = renderCapsuleDocument(fm, "Authorization: Bearer abc123");
+    mkdirSync(store, { recursive: true });
+    writeFileSync(path, document);
+    try {
+      const result = await resolveTaskCapsule(
+        createCtx(
+          SUCCESS_OUTPUT,
+          mock(async () => ({})),
+        ),
+        {
+          ...TASK,
+          contextCapsule: { path, sha: hashText(document), token: createCapsuleToken(fm), content: "" },
+        },
+      );
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.message).toContain("capsule spawn-time guard failed: secret_detected");
+        expect(result.message).toContain("authorization_header");
+      }
+    } finally {
+      rmSync(store, { force: true, recursive: true });
+    }
   });
 
   it("creates production sessions with running titles and retries delete on success", async () => {
