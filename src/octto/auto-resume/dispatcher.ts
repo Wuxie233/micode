@@ -64,6 +64,7 @@ interface PendingBatch {
 interface DispatchBatch {
   readonly conversationId: string;
   readonly questionIds: readonly string[];
+  readonly model?: ModelReference;
 }
 
 const LOG_SCOPE = "octto.auto-resume";
@@ -148,7 +149,12 @@ async function dispatchBatch(
   ownerSessionId: string,
   batch: DispatchBatch,
 ): Promise<void> {
-  const model = await resolveModel(input, ownerSessionId);
+  const model = batch.model ?? (await resolveModel(input, ownerSessionId));
+  if (!model) {
+    upstreamAttempts.clearSession(ownerSessionId);
+    log.warn(LOG_SCOPE, `${DISPATCH_WARNING}: owner model unknown; refusing to use default model`);
+    return;
+  }
 
   try {
     const text = input.buildPrompt({ conversationId: batch.conversationId, questionIds: batch.questionIds });
@@ -157,7 +163,7 @@ async function dispatchBatch(
   } catch (error: unknown) {
     log.warn(LOG_SCOPE, `${DISPATCH_WARNING}: ${extractErrorMessage(error)}`);
     if (isRecoverableUpstreamError(error)) {
-      scheduleUpstreamRetry(input, scheduler, upstreamAttempts, ownerSessionId, batch);
+      scheduleUpstreamRetry(input, scheduler, upstreamAttempts, ownerSessionId, { ...batch, model });
     }
   }
 }

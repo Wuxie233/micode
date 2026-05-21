@@ -163,9 +163,11 @@ Subagent failures are classified into `{success, transient_retried, task_error, 
 
 Example: a batch of 5 parallel implementers runs → one returns `task_error` because of a missing import → executor calls `resume_subagent` with a hint, the subagent fixes the import and finishes, the other 4 are unaffected.
 
-### Bounded Upstream Continuation Retry
+### Internal Retry First + Same-Model Continuation
 
-micode 在 built-in Task / executor-direct continuation 与 Octto auto-resume 上对可恢复 `upstream_error` 提供有界自动重试（默认 20 次 × 30 秒），避免临时 provider 故障让用户被迫手动点 "continue"。详细策略与排除范围见 [`AGENTS.md` 的 `Bounded Upstream Continuation Retry` 段](./AGENTS.md)，行为承诺见 [`atlas/20-behavior/bounded-upstream-continuation-retry.md`](./atlas/20-behavior/bounded-upstream-continuation-retry.md)，设计见 [`thoughts/shared/designs/2026-05-16-bounded-upstream-error-continuation-retry-design.md`](./thoughts/shared/designs/2026-05-16-bounded-upstream-error-continuation-retry-design.md)。`spawn_agent` 内层 45 秒 budget、`lifecycle` git/GitHub 重试、`resume_subagent` 语义均不在此范围。
+micode 在 built-in Task / executor-direct continuation 与 Octto auto-resume 上优先使用内部有界重试处理可恢复 `upstream_error`（数字不变：20×30 秒），避免临时 provider 故障让用户被迫手动点 "continue"。恢复 continuation 是 same-model continuation only：只能继续使用触发失败的同一模型；如果 model unresolved，则 fail closed，不跨模型静默恢复。
+
+详细策略与排除范围见 [`AGENTS.md` 的 `Bounded Upstream Continuation Retry` 段](./AGENTS.md)，行为承诺见 [`atlas/20-behavior/bounded-upstream-continuation-retry.md`](./atlas/20-behavior/bounded-upstream-continuation-retry.md)，当前设计见 [`thoughts/shared/designs/2026-05-22-upstream-recovery-internal-retry-design.md`](./thoughts/shared/designs/2026-05-22-upstream-recovery-internal-retry-design.md)，上一版设计见 [`thoughts/shared/designs/2026-05-16-bounded-upstream-error-continuation-retry-design.md`](./thoughts/shared/designs/2026-05-16-bounded-upstream-error-continuation-retry-design.md)。主要代码面包括 `src/workflow-retry/policy.ts`、`src/workflow-retry/upstream-predicate.ts`、`src/hooks/session-recovery.ts`、`src/octto/auto-resume/dispatcher.ts`；排除范围包括 `lifecycle` git/GitHub recovery、`spawn_agent` 内层 transient retry、`resume_subagent` 语义和 ordinary chat。
 
 ## How It Works
 

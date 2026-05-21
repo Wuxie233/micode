@@ -6,6 +6,7 @@ import { WORKFLOW_CONTINUATION_RETRY_POLICY } from "../../src/workflow-retry/pol
 interface PromptCall {
   readonly id: string;
   readonly text: string;
+  readonly body: Record<string, unknown>;
 }
 
 interface ToastCall {
@@ -60,36 +61,59 @@ async function advanceTimersByTime(ms: number): Promise<void> {
   }
 }
 
-function makeCtx(opts?: { lastUserMessage?: string }): {
+function makeMessageHistory(opts?: { lastUserMessage?: string; includeAssistantModel?: boolean }) {
+  const userMessage = {
+    info: { role: "user", agent: "build" },
+    parts: [{ type: "text", text: opts?.lastUserMessage ?? "ordinary work" }],
+  };
+
+  if (opts?.includeAssistantModel === false) return [userMessage];
+
+  return [
+    userMessage,
+    {
+      info: { role: "assistant", providerID: "openai", modelID: "gpt-5.5" },
+      parts: [{ type: "text", text: "partial assistant work" }],
+    },
+  ];
+}
+
+function makeCtx(opts?: { lastUserMessage?: string; includeAssistantModel?: boolean; includeInternalRetry?: boolean }): {
   ctx: any;
   promptCalls: PromptCall[];
   abortCalls: string[];
   toastCalls: ToastCall[];
+  retryCalls: string[];
 } {
   const promptCalls: PromptCall[] = [];
   const abortCalls: string[] = [];
   const toastCalls: ToastCall[] = [];
+  const retryCalls: string[] = [];
+  const session = {
+    messages: async () => ({
+      data: makeMessageHistory(opts),
+    }),
+    prompt: async (req: { path: { id: string }; body: { parts: Array<{ text?: string }> } & Record<string, unknown> }) => {
+      promptCalls.push({ id: req.path.id, text: req.body.parts[0]?.text ?? "", body: req.body });
+      return {};
+    },
+    abort: async (req: { path: { id: string } }) => {
+      abortCalls.push(req.path.id);
+      return {};
+    },
+    ...(opts?.includeInternalRetry
+      ? {
+          retry: async (req: { path: { id: string } }) => {
+            retryCalls.push(req.path.id);
+            return {};
+          },
+        }
+      : {}),
+  };
   const ctx = {
     directory: "/tmp/test",
     client: {
-      session: {
-        messages: async () => ({
-          data: [
-            {
-              info: { role: "user" },
-              parts: [{ type: "text", text: opts?.lastUserMessage ?? "ordinary work" }],
-            },
-          ],
-        }),
-        prompt: async (req: { path: { id: string }; body: { parts: Array<{ text?: string }> } }) => {
-          promptCalls.push({ id: req.path.id, text: req.body.parts[0]?.text ?? "" });
-          return {};
-        },
-        abort: async (req: { path: { id: string } }) => {
-          abortCalls.push(req.path.id);
-          return {};
-        },
-      },
+      session,
       tui: {
         showToast: async (req: { body: { title: string; variant: string } }) => {
           toastCalls.push({ title: req.body.title, variant: req.body.variant });
@@ -98,7 +122,7 @@ function makeCtx(opts?: { lastUserMessage?: string }): {
       },
     },
   };
-  return { ctx, promptCalls, abortCalls, toastCalls };
+  return { ctx, promptCalls, abortCalls, toastCalls, retryCalls };
 }
 
 function upstreamErrorEvent(sessionID: string) {
@@ -132,6 +156,54 @@ describe("session-recovery upstream retry integration", () => {
         id: "ses_x",
       }),
     ]);
+  });
+
+  test("session.error uses nested same-model prompt body after policy interval", async () => {
+    const { ctx, promptCalls } = makeCtx();
+    const hook = createSessionRecoveryHook(ctx);
+
+    await hook.event(upstreamErrorEvent("ses_x"));
+    await advanceTimersByTime(WORKFLOW_CONTINUATION_RETRY_POLICY.intervalMs);
+
+    expect(promptCalls).toHaveLength(1);
+    expect(promptCalls[0]).toEqual(
+      expect.objectContaining({
+        id: "ses_x",
+        body: expect.objectContaining({
+          model: { providerID: "openai", modelID: "gpt-5.5" },
+          agent: "build",
+        }),
+      }),
+    );
+    expect(promptCalls[0]?.body).not.toHaveProperty("providerID");
+    expect(promptCalls[0]?.body).not.toHaveProperty("modelID");
+  });
+
+  test("session.messages without assistant model blocks instead of prompting", async () => {
+    const { ctx, promptCalls, toastCalls } = makeCtx({ includeAssistantModel: false });
+    const hook = createSessionRecoveryHook(ctx);
+
+    await hook.event(upstreamErrorEvent("ses_x"));
+    await advanceTimersByTime(WORKFLOW_CONTINUATION_RETRY_POLICY.intervalMs);
+
+    expect(promptCalls).toHaveLength(0);
+    expect(toastCalls).toContainEqual(
+      expect.objectContaining({
+        title: "Recovery blocked: model unknown",
+        variant: "error",
+      }),
+    );
+  });
+
+  test("internal retry capability is preferred over continuation prompt", async () => {
+    const { ctx, promptCalls, retryCalls } = makeCtx({ includeInternalRetry: true });
+    const hook = createSessionRecoveryHook(ctx);
+
+    await hook.event(upstreamErrorEvent("ses_x"));
+    await advanceTimersByTime(WORKFLOW_CONTINUATION_RETRY_POLICY.intervalMs);
+
+    expect(retryCalls).toEqual(["ses_x"]);
+    expect(promptCalls).toHaveLength(0);
   });
 
   test("Behavior 2: fixed 30s interval is honored before same-session retry", async () => {

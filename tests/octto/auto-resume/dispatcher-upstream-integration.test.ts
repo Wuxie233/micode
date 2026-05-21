@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, mock } from "bun:test";
 
 import type { ClientPromptRequest } from "../../../src/octto/auto-resume/dispatcher";
 import { type AutoResumeEvent, createAutoResumeDispatcher } from "../../../src/octto/auto-resume/dispatcher";
@@ -6,6 +6,8 @@ import type { OwnerModelLookup } from "../../../src/octto/auto-resume/model-look
 import { createAutoResumeRegistry } from "../../../src/octto/auto-resume/registry";
 import type { Scheduler } from "../../../src/octto/auto-resume/scheduler";
 import { WORKFLOW_CONTINUATION_RETRY_POLICY } from "../../../src/workflow-retry/policy";
+
+const RESOLVED_MODEL = { providerID: "provider-a", modelID: "model-a" } as const;
 
 const OWNER_SESSION_ID = "owner-session-1";
 const CONVERSATION_ID = "conversation-1";
@@ -65,7 +67,13 @@ function createTimedScheduler(): TimedScheduler {
   };
 }
 
-function createModelLookup(): OwnerModelLookup {
+function createModelLookup(model = RESOLVED_MODEL): OwnerModelLookup {
+  return {
+    resolve: async () => model,
+  };
+}
+
+function createNullModelLookup(): OwnerModelLookup {
   return {
     resolve: async () => null,
   };
@@ -76,6 +84,81 @@ function buildPrompt(input: PromptInput): string {
 }
 
 describe("auto-resume dispatcher upstream_error integration", () => {
+  afterEach(() => {
+    mock.restore();
+  });
+
+  it("dispatches auto-resume prompts with the resolved model in the nested body", async () => {
+    const calls: ClientPromptRequest[] = [];
+    const client = {
+      session: {
+        prompt: async (request: ClientPromptRequest) => {
+          calls.push(request);
+        },
+      },
+    };
+    const registry = createAutoResumeRegistry();
+    const scheduler = createTimedScheduler();
+    registry.register(CONVERSATION_ID, OWNER_SESSION_ID);
+    const dispatcher = createAutoResumeDispatcher({
+      client,
+      registry,
+      buildPrompt,
+      modelLookup: createModelLookup(),
+      scheduler,
+      quietWindowMs: QUIET_WINDOW_MS,
+    });
+
+    await dispatcher.handle(createEvent({ questionId: "question-model" }));
+    await scheduler.advanceBy(QUIET_WINDOW_MS);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual({
+      path: { id: OWNER_SESSION_ID },
+      body: {
+        parts: [{ type: "text", text: `${CONVERSATION_ID}:question-model` }],
+        model: RESOLVED_MODEL,
+      },
+    });
+  });
+
+  it("fails closed without a prompt or upstream retry when the owner model is unknown", async () => {
+    const warn = mock(() => undefined);
+    const originalWarn = console.warn;
+    console.warn = warn;
+    try {
+      const calls: ClientPromptRequest[] = [];
+      const client = {
+        session: {
+          prompt: async (request: ClientPromptRequest) => {
+            calls.push(request);
+            throw new Error("upstream_error: Upstream request failed");
+          },
+        },
+      };
+      const registry = createAutoResumeRegistry();
+      const scheduler = createTimedScheduler();
+      registry.register(CONVERSATION_ID, OWNER_SESSION_ID);
+      const dispatcher = createAutoResumeDispatcher({
+        client,
+        registry,
+        buildPrompt,
+        modelLookup: createNullModelLookup(),
+        scheduler,
+        quietWindowMs: QUIET_WINDOW_MS,
+      });
+
+      await dispatcher.handle(createEvent({ questionId: "question-no-model" }));
+      await scheduler.advanceBy(QUIET_WINDOW_MS);
+
+      expect(calls).toHaveLength(0);
+      expect(scheduler.pendingCount()).toBe(0);
+      expect(warn.mock.calls.some((call) => String(call[0]).includes("model"))).toBe(true);
+    } finally {
+      console.warn = originalWarn;
+    }
+  });
+
   it("preserves a multi-question batch across an upstream retry", async () => {
     const calls: ClientPromptRequest[] = [];
     const client = {
@@ -113,6 +196,7 @@ describe("auto-resume dispatcher upstream_error integration", () => {
       `${CONVERSATION_ID}:question-1|question-2|question-3`,
       `${CONVERSATION_ID}:question-1|question-2|question-3`,
     ]);
+    expect(calls.map((call) => call.body.model)).toEqual([RESOLVED_MODEL, RESOLVED_MODEL]);
   });
 
   it("does not re-batch a scheduled retry with another conversation for the same owner", async () => {

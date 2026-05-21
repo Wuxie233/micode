@@ -110,16 +110,17 @@ async function captureWarnings(callback: () => Promise<void>): Promise<string[]>
 }
 
 describe("auto-resume dispatcher", () => {
-  it("collapses a burst of two events into one prompt with both ids and no model", async () => {
+  it("collapses a burst of two events into one prompt with both ids and model", async () => {
     const client = createRecordedClient();
     const registry = createAutoResumeRegistry();
     const scheduler = createManualScheduler();
     registry.register(CONVERSATION_ID, OWNER_SESSION_ID);
+    const model = { providerID: "openai", modelID: "gpt-5" };
     const dispatcher = createAutoResumeDispatcher({
       client,
       registry,
       buildPrompt,
-      modelLookup: createModelLookup(null),
+      modelLookup: createModelLookup(model),
       scheduler,
       quietWindowMs: QUIET_WINDOW_MS,
     });
@@ -133,6 +134,7 @@ describe("auto-resume dispatcher", () => {
         path: { id: OWNER_SESSION_ID },
         body: {
           parts: [{ type: "text", text: `${CONVERSATION_ID}:${QUESTION_ID},${SECOND_QUESTION_ID}` }],
+          model,
         },
       },
     ]);
@@ -143,11 +145,12 @@ describe("auto-resume dispatcher", () => {
     const registry = createAutoResumeRegistry();
     const scheduler = createManualScheduler();
     registry.register(CONVERSATION_ID, OWNER_SESSION_ID);
+    const model = { providerID: "openai", modelID: "gpt-5" };
     const dispatcher = createAutoResumeDispatcher({
       client,
       registry,
       buildPrompt,
-      modelLookup: createModelLookup(null),
+      modelLookup: createModelLookup(model),
       scheduler,
       quietWindowMs: QUIET_WINDOW_MS,
     });
@@ -160,6 +163,7 @@ describe("auto-resume dispatcher", () => {
         path: { id: OWNER_SESSION_ID },
         body: {
           parts: [{ type: "text", text: `${CONVERSATION_ID}:${QUESTION_ID}` }],
+          model,
         },
       },
     ]);
@@ -170,11 +174,12 @@ describe("auto-resume dispatcher", () => {
     const registry = createAutoResumeRegistry();
     const scheduler = createManualScheduler();
     registry.register(CONVERSATION_ID, OWNER_SESSION_ID);
+    const model = { providerID: "openai", modelID: "gpt-5" };
     const dispatcher = createAutoResumeDispatcher({
       client,
       registry,
       buildPrompt,
-      modelLookup: createModelLookup(null),
+      modelLookup: createModelLookup(model),
       scheduler,
       quietWindowMs: QUIET_WINDOW_MS,
     });
@@ -211,7 +216,7 @@ describe("auto-resume dispatcher", () => {
     expect(client.calls[0]?.body.model).toEqual(model);
   });
 
-  it("omits model when lookup returns null", async () => {
+  it("fails closed when lookup returns null", async () => {
     const client = createRecordedClient();
     const registry = createAutoResumeRegistry();
     const scheduler = createManualScheduler();
@@ -228,7 +233,7 @@ describe("auto-resume dispatcher", () => {
     await dispatcher.handle(EVENT);
     await scheduler.runNext();
 
-    expect(client.calls[0]?.body).not.toHaveProperty("model");
+    expect(client.calls).toEqual([]);
   });
 
   it("skips dispatch with no registered owner and leaves no pending scheduler callback", async () => {
@@ -239,7 +244,7 @@ describe("auto-resume dispatcher", () => {
       client,
       registry,
       buildPrompt,
-      modelLookup: createModelLookup(null),
+      modelLookup: createModelLookup({ providerID: "openai", modelID: "gpt-5" }),
       scheduler,
       quietWindowMs: QUIET_WINDOW_MS,
     });
@@ -267,7 +272,7 @@ describe("auto-resume dispatcher", () => {
       client,
       registry,
       buildPrompt,
-      modelLookup: createModelLookup(null),
+      modelLookup: createModelLookup({ providerID: "openai", modelID: "gpt-5" }),
       scheduler,
       quietWindowMs: QUIET_WINDOW_MS,
     });
@@ -290,7 +295,7 @@ describe("auto-resume dispatcher", () => {
       client,
       registry,
       buildPrompt,
-      modelLookup: createModelLookup(null),
+      modelLookup: createModelLookup({ providerID: "openai", modelID: "gpt-5" }),
       scheduler,
       quietWindowMs: QUIET_WINDOW_MS,
     });

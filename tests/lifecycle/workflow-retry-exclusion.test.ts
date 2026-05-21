@@ -13,6 +13,11 @@ const FORBIDDEN_WORKFLOW_RETRY_PATTERNS = [
   /isRecoverableUpstreamError/u,
   /createAttemptRegistry/u,
   /AttemptRegistry/u,
+  /internal-retry-capability/u,
+  /probeInternalRetryCapability/u,
+  /session-model-resolver/u,
+  /resolveSessionModel/u,
+  /workflowRetry/u,
   /config\.workflowRetry/u,
 ] as const;
 

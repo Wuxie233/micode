@@ -6,6 +6,10 @@ interface PromptCapture {
   readonly path: { readonly id: string };
   readonly body: {
     readonly parts: Array<{ readonly text?: string }>;
+    readonly model?: {
+      readonly providerID?: string;
+      readonly modelID?: string;
+    };
     readonly providerID?: string;
     readonly modelID?: string;
     readonly agent?: string;
@@ -66,22 +70,39 @@ function makeCtx(): {
   ctx: any;
   captures: PromptCapture[];
   abortCalls: string[];
-  toastCalls: Array<{ title: string; variant: string }>;
+  retryCalls: string[];
+  toastCalls: Array<{ title: string; variant: string; message?: string }>;
+};
+function makeCtx(options?: {
+  readonly messages?: unknown[];
+  readonly retry?: (req: { path: { id: string }; query?: { directory: string } }) => Promise<unknown>;
+}): {
+  ctx: any;
+  captures: PromptCapture[];
+  abortCalls: string[];
+  retryCalls: string[];
+  toastCalls: Array<{ title: string; variant: string; message?: string }>;
 } {
   const captures: PromptCapture[] = [];
   const abortCalls: string[] = [];
-  const toastCalls: Array<{ title: string; variant: string }> = [];
+  const retryCalls: string[] = [];
+  const toastCalls: Array<{ title: string; variant: string; message?: string }> = [];
+  const messages = options?.messages ?? [
+    {
+      info: { role: "user", agent: "build" },
+      parts: [{ type: "text", text: "do something side-effecting" }],
+    },
+    {
+      info: { role: "assistant", providerID: "anthropic", modelID: "claude-sonnet" },
+      parts: [{ type: "text", text: "working" }],
+    },
+  ];
   const ctx = {
     directory: "/tmp/test",
     client: {
       session: {
         messages: async () => ({
-          data: [
-            {
-              info: { role: "user" },
-              parts: [{ type: "text", text: "do something side-effecting" }],
-            },
-          ],
+          data: messages,
         }),
         prompt: async (req: PromptCapture) => {
           captures.push(req);
@@ -91,16 +112,24 @@ function makeCtx(): {
           abortCalls.push(req.path.id);
           return {};
         },
+        ...(options?.retry
+          ? {
+              retry: async (req: { path: { id: string }; query?: { directory: string } }) => {
+                retryCalls.push(req.path.id);
+                return options.retry?.(req);
+              },
+            }
+          : {}),
       },
       tui: {
-        showToast: async (req: { body: { title: string; variant: string } }) => {
-          toastCalls.push({ title: req.body.title, variant: req.body.variant });
+        showToast: async (req: { body: { title: string; variant: string; message?: string } }) => {
+          toastCalls.push({ title: req.body.title, variant: req.body.variant, message: req.body.message });
           return {};
         },
       },
     },
   };
-  return { ctx, captures, abortCalls, toastCalls };
+  return { ctx, captures, abortCalls, retryCalls, toastCalls };
 }
 
 function upstreamErrorEvent(sessionID: string) {
@@ -138,6 +167,9 @@ describe("session-recovery upstream_error bounded continuation", () => {
     await advanceTimersByTime(30_000);
     expect(captures).toHaveLength(1);
     expect(captures[0].path.id).toBe("ses_1");
+    expect(captures[0].body.model).toEqual({ providerID: "anthropic", modelID: "claude-sonnet" });
+    expect(captures[0].body.providerID).toBeUndefined();
+    expect(captures[0].body.modelID).toBeUndefined();
     const txt = captures[0].body.parts[0]?.text ?? "";
     expect(txt.toLowerCase()).toContain("upstream");
     expect(txt.toLowerCase()).toContain("check current state");
@@ -165,6 +197,12 @@ describe("session-recovery upstream_error bounded continuation", () => {
     }
 
     expect(captures).toHaveLength(20);
+    for (const capture of captures) {
+      expect(capture.body.model).toEqual({ providerID: "anthropic", modelID: "claude-sonnet" });
+      expect(capture.body.agent).toBe("build");
+      expect(capture.body.providerID).toBeUndefined();
+      expect(capture.body.modelID).toBeUndefined();
+    }
     expect(toastCalls.some((t) => t.title.toLowerCase().includes("exhaust"))).toBe(true);
   });
 
@@ -195,8 +233,13 @@ describe("session-recovery upstream_error bounded continuation", () => {
     expect(captures).toHaveLength(0);
   });
 
-  it("preserves provider, model, and agent when upstream message info supplies them", async () => {
-    const { ctx, captures } = makeCtx();
+  it("preserves hinted provider, model, and agent in nested body.model for upstream message errors", async () => {
+    const { ctx, captures } = makeCtx({
+      messages: [
+        { info: { role: "user", agent: "resolver-agent" }, parts: [{ type: "text", text: "x" }] },
+        { info: { role: "assistant", providerID: "resolver-provider", modelID: "resolver-model" } },
+      ],
+    });
     const hook = createSessionRecoveryHook(ctx);
     await hook.event({
       event: {
@@ -214,9 +257,72 @@ describe("session-recovery upstream_error bounded continuation", () => {
     });
 
     await advanceTimersByTime(30_000);
-    expect(captures[0].body.providerID).toBe("anthropic");
-    expect(captures[0].body.modelID).toBe("claude-sonnet");
+    expect(captures[0].body.model).toEqual({ providerID: "anthropic", modelID: "claude-sonnet" });
+    expect(captures[0].body.providerID).toBeUndefined();
+    expect(captures[0].body.modelID).toBeUndefined();
     expect(captures[0].body.agent).toBe("build");
+  });
+
+  it("resolves provider, model, and agent from session messages for session.error", async () => {
+    const { ctx, captures } = makeCtx({
+      messages: [
+        { info: { role: "user", agent: "executor-direct" }, parts: [{ type: "text", text: "x" }] },
+        { info: { role: "assistant", providerID: "openai", modelID: "gpt-5.5" } },
+      ],
+    });
+    const hook = createSessionRecoveryHook(ctx);
+
+    await hook.event(upstreamErrorEvent("ses_1"));
+    await advanceTimersByTime(30_000);
+
+    expect(captures).toHaveLength(1);
+    expect(captures[0].body.model).toEqual({ providerID: "openai", modelID: "gpt-5.5" });
+    expect(captures[0].body.agent).toBe("executor-direct");
+    expect(captures[0].body.providerID).toBeUndefined();
+    expect(captures[0].body.modelID).toBeUndefined();
+  });
+
+  it("fails closed with blocked toast when upstream model cannot be resolved", async () => {
+    const { ctx, captures, toastCalls } = makeCtx({
+      messages: [{ info: { role: "user", agent: "build" }, parts: [{ type: "text", text: "x" }] }],
+    });
+    const hook = createSessionRecoveryHook(ctx);
+
+    await hook.event(upstreamErrorEvent("ses_1"));
+    await advanceTimersByTime(60_000);
+
+    expect(captures).toHaveLength(0);
+    expect(toastCalls.some((t) => `${t.title} ${t.message}`.toLowerCase().includes("model unknown"))).toBe(true);
+  });
+
+  it("fails closed when resolver sees partial model info", async () => {
+    const { ctx, captures, toastCalls } = makeCtx({
+      messages: [
+        { info: { role: "user", agent: "build" }, parts: [{ type: "text", text: "x" }] },
+        { info: { role: "assistant", providerID: "anthropic" } },
+      ],
+    });
+    const hook = createSessionRecoveryHook(ctx);
+
+    await hook.event(upstreamErrorEvent("ses_1"));
+    await advanceTimersByTime(60_000);
+
+    expect(captures).toHaveLength(0);
+    expect(toastCalls.some((t) => `${t.title} ${t.message}`.toLowerCase().includes("model unknown"))).toBe(true);
+  });
+
+  it("prefers internal retry when available and does not send a continuation prompt", async () => {
+    const { ctx, captures, retryCalls } = makeCtx({
+      messages: [],
+      retry: async () => ({}),
+    });
+    const hook = createSessionRecoveryHook(ctx);
+
+    await hook.event(upstreamErrorEvent("ses_1"));
+    await advanceTimersByTime(60_000);
+
+    expect(retryCalls).toEqual(["ses_1"]);
+    expect(captures).toHaveLength(0);
   });
 
   it("existing protocol error recovery still aborts and resumes without 30s delay", async () => {
@@ -225,13 +331,24 @@ describe("session-recovery upstream_error bounded continuation", () => {
     const hook = createSessionRecoveryHook(ctx);
     await hook.event({
       event: {
-        type: "session.error",
-        properties: { sessionID: "ses_1", error: "tool_result block(s) missing" },
+        type: "message.updated",
+        properties: {
+          info: {
+            sessionID: "ses_1",
+            error: "tool_result block(s) missing",
+            providerID: "anthropic",
+            modelID: "claude-sonnet",
+            agent: "build",
+          },
+        },
       },
     });
 
     expect(abortCalls).toContain("ses_1");
     expect(captures.length).toBeGreaterThanOrEqual(1);
+    expect(captures[0].body.model).toEqual({ providerID: "anthropic", modelID: "claude-sonnet" });
+    expect(captures[0].body.providerID).toBeUndefined();
+    expect(captures[0].body.modelID).toBeUndefined();
   });
 
   it("session.deleted clears upstream attempt counters", async () => {

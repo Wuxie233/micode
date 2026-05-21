@@ -407,22 +407,28 @@ Lifecycle 工具（`lifecycle_finish` / `lifecycle_commit` / `lifecycle_current`
 
 Drift guard: `src/agents/brainstormer.ts` 与 `src/agents/commander.ts` 的 `<bounded-recovery-loop>` 块是单源；`src/agents/planner.ts` 与 `src/agents/executor.ts` 的相应规则与之语义对齐但裁剪到本职范围。本节是 markdown 镜像，drift 由 `tests/agents/agents-md-lifecycle-recovery.test.ts` 强制。
 
-## Bounded Upstream Continuation Retry
+## Internal Retry First + Same-Model Continuation
 
-micode 在 built-in Task / executor-direct continuation 与 Octto auto-resume answer→owner prompt 路径上加入有界 upstream/provider transient 自动重试，避免 `upstream_error: Upstream request failed` 这类临时故障让用户被迫手动点 "continue"。完整 prompt / 代码协议块单源在 `src/workflow-retry/upstream-predicate.ts`、`src/workflow-retry/policy.ts`、`src/workflow-retry/attempt-registry.ts`、`src/hooks/session-recovery.ts`（upstream 分支）、`src/octto/auto-resume/dispatcher.ts`（upstream 分支）。本节是 markdown 镜像。
+micode 在 built-in Task / executor-direct continuation 与 Octto auto-resume answer→owner prompt 路径上采用 internal retry first + same-model continuation fallback：先让当前 provider / model 的内部 retry 处理 upstream/provider transient，再只用同一模型续跑同一 session，避免 `upstream_error: Upstream request failed` 这类临时故障让用户被迫手动点 "continue"，同时禁止跨模型续跑造成语义漂移。完整 prompt / 代码协议块单源在 `src/workflow-retry/upstream-predicate.ts`、`src/workflow-retry/policy.ts`、`src/workflow-retry/attempt-registry.ts`、`src/hooks/session-recovery.ts`（upstream 分支）、`src/octto/auto-resume/dispatcher.ts`（upstream 分支）。本节是 markdown 镜像。
 
-### 两层 retry 边界
+### Retry / continuation 边界
 
 | 层 | 模块 | 默认参数 | 用途 |
 |---|---|---|---|
 | spawn_agent inner retry | `src/tools/spawn-agent/retry.ts` + `config.subagent.transientRetryBudgetMs` | 2 次，≤ 45 秒 wall-clock | coordinator → subagent 派发链路的 fast inner retry |
-| workflow continuation outer retry | `src/workflow-retry/policy.ts` + session-recovery / Octto auto-resume adapters | 20 次 × 30 秒 | 面向用户的 continuation card / answer dispatch slow outer retry |
+| workflow continuation fallback | `src/workflow-retry/policy.ts` + session-recovery / Octto auto-resume adapters | 20 次 × 30 秒 | internal retry first 之后的 same-model continuation fallback |
 
-两层独立、参数刻意不同；`tests/tools/spawn-agent/classify-no-regression.test.ts` 和 `tests/workflow-retry/policy.test.ts` 共同守护两层数值不互相污染。
+两层独立、参数刻意不同；spawn_agent 45s inner retry 不变，continuation fallback 20×30s 不变。`tests/tools/spawn-agent/classify-no-regression.test.ts` 和 `tests/workflow-retry/policy.test.ts` 共同守护两层数值不互相污染。
+
+### Same-model continuation contract
+
+- continuation request 必须携带正确的 `body.model: { providerID, modelID }` schema；字段名不可写成 provider / model 或 providerId / modelId。
+- `providerID` / `modelID` 必须来自失败前同一 session 的已知模型；模型未知、缺失或无法解析时 fail closed，不发 continuation。
+- same-model continuation 是唯一 fallback；no cross-model fallback，不能降级到默认模型、其它 provider、其它路由别名或普通 chat 续跑。
 
 ### 行为承诺
 
-- 遇到可恢复 `upstream_error` 时 executor-direct / built-in Task 不再立即停下；自动等待 ~30 秒后用同一 session 继续，附带 "先检查当前状态、不要重复已完成副作用" 的恢复 prompt。
+- 遇到可恢复 `upstream_error` 时 executor-direct / built-in Task 不再立即停下；先依赖 internal retry，仍失败才自动等待 ~30 秒后用同一 session + same-model continuation 继续，附带 "先检查当前状态、不要重复已完成副作用" 的恢复 prompt。
 - 最多自动恢复 20 次；耗尽后 toast `Upstream retry exhausted` 并停止，把决策交还用户。
 - 同一 sessionID + errorClass 的并发事件用 attempt-registry dedup，避免在 30 秒窗口内同时发出多条 continue。
 - pending user question / destructive confirmation / semantic blocker 不被自动跳过；这些场景的判定见 session-recovery upstream 分支注释。

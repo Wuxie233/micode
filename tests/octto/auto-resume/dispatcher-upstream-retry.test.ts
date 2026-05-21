@@ -5,6 +5,7 @@ import { type AutoResumeEvent, createAutoResumeDispatcher } from "../../../src/o
 import type { OwnerModelLookup } from "../../../src/octto/auto-resume/model-lookup";
 import { createAutoResumeRegistry } from "../../../src/octto/auto-resume/registry";
 import type { Scheduler } from "../../../src/octto/auto-resume/scheduler";
+import type { ModelReference } from "../../../src/utils/model-selection";
 import { WORKFLOW_CONTINUATION_RETRY_POLICY } from "../../../src/workflow-retry/policy";
 
 const OWNER_SESSION_ID = "owner-session-1";
@@ -14,6 +15,8 @@ const QUESTION_ID = "question-1";
 const OTHER_QUESTION_ID = "question-2";
 const QUIET_WINDOW_MS = 50;
 const ANSWERED_AT = 1_774_220_000_000;
+const MODEL: ModelReference = { providerID: "openai", modelID: "gpt-5" };
+const CHANGED_MODEL: ModelReference = { providerID: "anthropic", modelID: "claude-sonnet-4" };
 
 interface TimedScheduler extends Scheduler {
   readonly pendingCount: () => number;
@@ -70,9 +73,9 @@ function createTimedScheduler(): TimedScheduler {
   };
 }
 
-function createModelLookup(): OwnerModelLookup {
+function createModelLookup(model: ModelReference | null = MODEL): OwnerModelLookup {
   return {
-    resolve: async () => null,
+    resolve: async () => model,
   };
 }
 
@@ -98,8 +101,40 @@ async function captureWarnings(callback: () => Promise<void>): Promise<string[]>
 }
 
 describe("auto-resume dispatcher upstream_error retry", () => {
-  it("retries recoverable upstream prompt failures after workflow interval with same batch identity", async () => {
+  it("fails closed when model lookup returns null without prompting or scheduling upstream retry", async () => {
     const calls: ClientPromptRequest[] = [];
+    const registry = createAutoResumeRegistry();
+    const scheduler = createTimedScheduler();
+    registry.register(CONVERSATION_ID, OWNER_SESSION_ID);
+    const dispatcher = createAutoResumeDispatcher({
+      client: {
+        session: {
+          prompt: async (request) => {
+            calls.push(request);
+            throw new Error("upstream_error: Upstream request failed");
+          },
+        },
+      },
+      registry,
+      buildPrompt,
+      modelLookup: createModelLookup(null),
+      scheduler,
+      quietWindowMs: QUIET_WINDOW_MS,
+    });
+
+    const warnings = await captureWarnings(async () => {
+      await dispatcher.handle(EVENT);
+      await scheduler.advanceBy(QUIET_WINDOW_MS + WORKFLOW_CONTINUATION_RETRY_POLICY.intervalMs);
+    });
+
+    expect(calls).toHaveLength(0);
+    expect(scheduler.pendingCount()).toBe(0);
+    expect(warnings.some((warning) => warning.toLowerCase().includes("model"))).toBe(true);
+  });
+
+  it("retries recoverable upstream prompt failures after workflow interval with initially resolved model identity", async () => {
+    const calls: ClientPromptRequest[] = [];
+    let lookupCount = 0;
     const client = {
       session: {
         prompt: async (request: ClientPromptRequest) => {
@@ -115,7 +150,12 @@ describe("auto-resume dispatcher upstream_error retry", () => {
       client,
       registry,
       buildPrompt,
-      modelLookup: createModelLookup(),
+      modelLookup: {
+        resolve: async () => {
+          lookupCount += 1;
+          return lookupCount === 1 ? MODEL : CHANGED_MODEL;
+        },
+      },
       scheduler,
       quietWindowMs: QUIET_WINDOW_MS,
     });
@@ -124,6 +164,8 @@ describe("auto-resume dispatcher upstream_error retry", () => {
     await scheduler.advanceBy(QUIET_WINDOW_MS);
 
     expect(calls).toHaveLength(1);
+    expect(calls[0]?.body.model).toEqual(MODEL);
+    expect(lookupCount).toBe(1);
     expect(scheduler.scheduledDelays()).toContain(WORKFLOW_CONTINUATION_RETRY_POLICY.intervalMs);
 
     await scheduler.advanceBy(WORKFLOW_CONTINUATION_RETRY_POLICY.intervalMs);
@@ -131,13 +173,14 @@ describe("auto-resume dispatcher upstream_error retry", () => {
     expect(calls).toEqual([
       {
         path: { id: OWNER_SESSION_ID },
-        body: { parts: [{ type: "text", text: `${CONVERSATION_ID}:${QUESTION_ID}` }] },
+        body: { parts: [{ type: "text", text: `${CONVERSATION_ID}:${QUESTION_ID}` }], model: MODEL },
       },
       {
         path: { id: OWNER_SESSION_ID },
-        body: { parts: [{ type: "text", text: `${CONVERSATION_ID}:${QUESTION_ID}` }] },
+        body: { parts: [{ type: "text", text: `${CONVERSATION_ID}:${QUESTION_ID}` }], model: MODEL },
       },
     ]);
+    expect(lookupCount).toBe(1);
   });
 
   it("does not merge unrelated conversation answers into a scheduled upstream retry", async () => {

@@ -1,7 +1,9 @@
 import type { PluginInput } from "@opencode-ai/plugin";
 
 import { type AttemptRegistry, createAttemptRegistry } from "@/workflow-retry/attempt-registry";
+import { probeInternalRetryCapability } from "@/workflow-retry/internal-retry-capability";
 import { WORKFLOW_CONTINUATION_RETRY_POLICY } from "@/workflow-retry/policy";
+import { resolveSessionModel, type ResolvedSessionModel } from "@/workflow-retry/session-model-resolver";
 import { isRecoverableUpstreamError } from "@/workflow-retry/upstream-predicate";
 
 // Error patterns we can recover from
@@ -35,6 +37,10 @@ const UPSTREAM_RECOVERY_PROMPT =
   "Upstream/provider transient failure detected; resuming this session. " +
   "First check current state — do not repeat any file write, command execution, " +
   "or remote/network mutation that already completed. Continue from the last verified step only.";
+
+function nonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
 
 function extractErrorInfo(error: unknown): { message: string; messageIndex?: number } | null {
   if (!error) return null;
@@ -119,7 +125,7 @@ async function resumeSession(
       path: { id: sessionID },
       body: {
         parts: [{ type: "text", text: "Continue from where you left off." }],
-        ...(providerID && modelID ? { providerID, modelID } : {}),
+        ...(providerID && modelID ? { model: { providerID, modelID } } : {}),
         ...(agent ? { agent } : {}),
       },
       query: { directory: rc.ctx.directory },
@@ -202,6 +208,16 @@ function showUpstreamRetryExhaustedToast(rc: RecoveryContext): void {
   );
 }
 
+function showUpstreamModelUnknownToast(rc: RecoveryContext): void {
+  showToast(
+    rc,
+    "Recovery blocked: model unknown",
+    "Cannot safely continue after upstream failure because provider/model could not be resolved.",
+    "error",
+    TOAST_FAILURE_DURATION_MS,
+  );
+}
+
 function addPendingUpstreamTimer(state: RecoveryState, sessionID: string, timer: ReturnType<typeof setTimeout>): void {
   const timers = state.upstreamTimers.get(sessionID) ?? new Set<ReturnType<typeof setTimeout>>();
   timers.add(timer);
@@ -228,9 +244,58 @@ function clearPendingUpstreamTimers(state: RecoveryState, sessionID: string): vo
   state.upstreamTimers.delete(sessionID);
 }
 
+function buildPromptBody(model: ResolvedSessionModel): {
+  parts: Array<{ type: "text"; text: string }>;
+  model: { providerID: string; modelID: string };
+  agent?: string;
+} {
+  return {
+    parts: [{ type: "text", text: UPSTREAM_RECOVERY_PROMPT }],
+    model: { providerID: model.providerID, modelID: model.modelID },
+    ...(model.agent ? { agent: model.agent } : {}),
+  };
+}
+
+async function resolveUpstreamModel(deps: UpstreamRecoveryDeps): Promise<ResolvedSessionModel | null> {
+  const hintedProviderID = nonEmptyString(deps.providerID) ? deps.providerID : undefined;
+  const hintedModelID = nonEmptyString(deps.modelID) ? deps.modelID : undefined;
+  const hintedAgent = nonEmptyString(deps.agent) ? deps.agent : undefined;
+
+  if (hintedProviderID && hintedModelID && hintedAgent) {
+    return { providerID: hintedProviderID, modelID: hintedModelID, agent: hintedAgent };
+  }
+
+  const resolved = await resolveSessionModel(deps.rc.ctx.client, deps.sessionID, deps.rc.ctx.directory);
+  const providerID = hintedProviderID && hintedModelID ? hintedProviderID : resolved?.providerID;
+  const modelID = hintedProviderID && hintedModelID ? hintedModelID : resolved?.modelID;
+  const agent = hintedAgent ?? resolved?.agent;
+
+  if (!nonEmptyString(providerID) || !nonEmptyString(modelID)) return null;
+  return { providerID, modelID, agent };
+}
+
 async function handleUpstreamRecoverable(deps: UpstreamRecoveryDeps): Promise<void> {
   const key = buildUpstreamAttemptKey(deps.sessionID);
   if (!deps.rc.state.upstreamRegistry.beginProcessing(key)) return;
+
+  const capability = probeInternalRetryCapability(deps.rc.ctx.client);
+  if (capability.available) {
+    try {
+      await capability.invoke(deps.sessionID, deps.rc.ctx.directory);
+    } catch {
+      // Do not fall through to continuation prompt within the same attempt.
+    } finally {
+      deps.rc.state.upstreamRegistry.endProcessing(key);
+    }
+    return;
+  }
+
+  const model = await resolveUpstreamModel(deps);
+  if (!model) {
+    deps.rc.state.upstreamRegistry.endProcessing(key);
+    showUpstreamModelUnknownToast(deps.rc);
+    return;
+  }
 
   const scheduledAttempts = deps.rc.state.upstreamScheduledAttempts.get(key) ?? 0;
   if (scheduledAttempts >= WORKFLOW_CONTINUATION_RETRY_POLICY.maxAttempts) {
@@ -255,11 +320,7 @@ async function handleUpstreamRecoverable(deps: UpstreamRecoveryDeps): Promise<vo
     void deps.rc.ctx.client.session
       .prompt({
         path: { id: deps.sessionID },
-        body: {
-          parts: [{ type: "text", text: UPSTREAM_RECOVERY_PROMPT }],
-          ...(deps.providerID && deps.modelID ? { providerID: deps.providerID, modelID: deps.modelID } : {}),
-          ...(deps.agent ? { agent: deps.agent } : {}),
-        },
+        body: buildPromptBody(model),
         query: { directory: deps.rc.ctx.directory },
       })
       .catch(() => {
