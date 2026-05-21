@@ -167,6 +167,10 @@ Example: a batch of 5 parallel implementers runs → one returns `task_error` be
 
 micode 在 built-in Task / executor-direct continuation 与 Octto auto-resume 上对可恢复 `upstream_error` 提供有界自动重试（默认 20 次 × 30 秒），避免临时 provider 故障让用户被迫手动点 "continue"。详细策略与排除范围见 [`AGENTS.md` 的 `Bounded Upstream Continuation Retry` 段](./AGENTS.md)，行为承诺见 [`atlas/20-behavior/bounded-upstream-continuation-retry.md`](./atlas/20-behavior/bounded-upstream-continuation-retry.md)，设计见 [`thoughts/shared/designs/2026-05-16-bounded-upstream-error-continuation-retry-design.md`](./thoughts/shared/designs/2026-05-16-bounded-upstream-error-continuation-retry-design.md)。`spawn_agent` 内层 45 秒 budget、`lifecycle` git/GitHub 重试、`resume_subagent` 语义均不在此范围。
 
+### Design Philosophy Driven Workflow v1
+
+micode 将设计哲学落到 workflow 合同中：review 先做 value-preserving synthesis，复杂计划才触发 plan review，终态报告围绕 decision-centric reporting 展开；可复用判断沉淀为 agent-maintained Judgment Memory，稳定的小经验再进入 project-scoped skill incubation。详细规则见 [`AGENTS.md` 的 `Design Philosophy Driven Workflow v1` 段](./AGENTS.md)，设计见 [`2026-05-21-design-philosophy-driven-workflow-v1-design.md`](./thoughts/shared/designs/2026-05-21-design-philosophy-driven-workflow-v1-design.md)。
+
 ## How It Works
 
 ```

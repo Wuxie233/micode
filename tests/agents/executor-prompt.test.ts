@@ -54,3 +54,11 @@ describe("executor agent input contract: requires explicit plan path", () => {
     expect(prompt).toContain("investigator");
   });
 });
+
+describe("executor agent complexity-gated plan review", () => {
+  it("injects complexity-gated review guidance into the executor prompt", () => {
+    expect(executorAgent.prompt).toContain("complexity-gated");
+    expect(executorAgent.prompt).toContain("Plan complexity:");
+    expect(executorAgent.prompt).toMatch(/upgrade.*reviewer mandatory/s);
+  });
+});

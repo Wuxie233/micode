@@ -31,6 +31,7 @@ const PRIMARIES_WITH_BLOCK = [
 ] as const;
 
 const effectFirstBlock = (source: string) => source.match(/<effect-first-reporting[\s\S]*?<\/effect-first-reporting>/);
+const decisionCentricBlock = (source: string) => source.match(/<decision-centric-reporting[\s\S]*?<\/decision-centric-reporting>/);
 const expandedEffectFirstBlock = (source: string): string | null => {
   const block = effectFirstBlock(source);
   // biome-ignore lint/suspicious/noTemplateCurlyInString: matching a placeholder in source prompt text, not a template string
@@ -150,6 +151,15 @@ describe("effect-first-reporting prompt block", () => {
     it("commander and brainstormer effect-first blocks are byte-identical", () => {
       const commanderBlock = effectFirstBlock(COMMANDER_SOURCE);
       const brainstormerBlock = effectFirstBlock(BRAINSTORMER_SOURCE);
+
+      expect(commanderBlock).not.toBeNull();
+      expect(brainstormerBlock).not.toBeNull();
+      expect(commanderBlock?.[0]).toBe(brainstormerBlock?.[0]);
+    });
+
+    it("commander and brainstormer decision-centric-reporting sub-blocks are byte-identical", () => {
+      const commanderBlock = decisionCentricBlock(COMMANDER_SOURCE);
+      const brainstormerBlock = decisionCentricBlock(BRAINSTORMER_SOURCE);
 
       expect(commanderBlock).not.toBeNull();
       expect(brainstormerBlock).not.toBeNull();

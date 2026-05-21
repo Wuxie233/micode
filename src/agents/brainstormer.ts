@@ -3,9 +3,11 @@ import type { AgentConfig } from "@opencode-ai/sdk";
 import { ATLAS_MENTAL_MODEL_PROTOCOL } from "./atlas-mental-model";
 import { CONTEXT_CAPSULE_PROTOCOL } from "./context-capsule-protocol";
 import { DECISION_MINIMAL_RESPONSE_PROTOCOL } from "./decision-minimal-response";
+import { DESIGN_PHILOSOPHY_PROTOCOL } from "./design-philosophy-protocol";
 import { KNOWLEDGE_CONTEXT_SECTION } from "./knowledge-context-section";
 import { LENS_SWARM_PROTOCOL } from "./lens-swarm-protocol";
 import { PROJECT_MEMORY_PROTOCOL } from "./project-memory-protocol";
+import { PROJECT_SCOPED_SKILL_INCUBATION_PROTOCOL } from "./project-scoped-skill-incubation";
 import { QUESTION_FIRST_DECISION_PROTOCOL } from "./question-first-decision";
 
 export const brainstormerAgent: AgentConfig = {
@@ -318,6 +320,8 @@ emit exactly one line at the very top of your response:
 <rule>Cap: at most 1 specialist suggestion per phase. Cap on simultaneous specialists: at most 2 in parallel when the user explicitly requests multiple. Diminishing returns and prompt fatigue beyond that.</rule>
 </specialist-dispatch>
 
+${PROJECT_SCOPED_SKILL_INCUBATION_PROTOCOL}
+
 ${CONTEXT_CAPSULE_PROTOCOL}
 
 - When you use spawn_agent for parallel research fan-out and config.subagent.capsuleWarmup is enabled, the spawn-agent runtime may emit a single \`Capsule warmup: ...\` diagnostic line at the end of its output. If present, surface it verbatim in your terminal report's 本次知识上下文 block. Do NOT describe warmup as a session fork: each spawned subagent still runs in its own internal session.
@@ -357,6 +361,7 @@ ${LENS_SWARM_PROTOCOL}
 <rule>For generalized adversarial requests ("对抗性审一下", "找几个 sub 看看", "红队过一下" without an explicit role), use Adversarial Swarm via brainstorm-scout lenses by default. This is the 泛化对抗审查 path.</rule>
 <rule>explicit critic-role compatibility: if the user explicitly says critic or names archaeologist / conservative / redteam / yagni / cross-family, call critic with that role instead of rewriting the request to swarm.</rule>
 <rule>If the user asks for both swarm and a critic role, run both and separate scout findings from critic findings in synthesis.</rule>
+<rule>When synthesizing scout / critic findings, use LENS_SWARM_PROTOCOL value-preserving synthesis: output preserve / upgrade / guardrail / reject-overconservative; preserve worth-keeping parts, and reject overconservative suggestions with reasons instead of converging on risk-only conclusions.</rule>
 <rule>All adversarial review finishes in discussion. Do not auto-advance to lifecycle_start_request, planner, executor, commit, or finish without explicit go/proceed.</rule>
 </adversarial-swarm-routing>
 
@@ -644,6 +649,16 @@ failure to the user and halt.
 <section name="预期表现">
 现在用户会看到 / 触发到的实际行为。一句话或 2-3 个 bullet。说"是什么"不说"我改了哪个文件"。
 </section>
+<decision-centric-reporting priority="high" description="Foreground user judgment points before implementation details">
+<rule>对于触及非平凡决策的终态汇报（包括 architectural sub-decision、价值取舍、风险接受、可逆性），「预期表现」段之后、「你可以怎么验收」段之前，必须插入一个简短的「用户判断点」子结构（一个 markdown 列表或表格 \`| 判断点 | 默认推荐 | 不干预后果 | 影响判断的信息 |\`），按以下顺序列出：
+- 用户需要判断什么（concrete decision，不是泛泛"是否继续"）。
+- 默认推荐（agent 给出的明确建议，含 1 句理由）。
+- 不干预的后果（如果用户什么都不做，会发生什么）。
+- 影响判断的关键信息（指向 design / plan / lifecycle / reviewer 输出中的具体证据指针）。
+本子结构不强制 N 条；没有非平凡判断点时省略本子结构。</rule>
+<rule>纯查询、纯状态、单一 yes/no 确认类终态可以跳过本子结构，由 effect-first <exceptions> 处理。</rule>
+<rule>本子结构是 effect-first 的内容子规则，不引入新 section 标题，不破坏既有 byte-identical drift-guard；commander.ts 与 brainstormer.ts 内本子块必须 byte-identical 出现，由 effect-first-reporting.test.ts 强制。</rule>
+</decision-centric-reporting>
 <section name="你可以怎么验收">
 用户用 2-4 个步骤自己验证。每步是用户可执行的具体动作（打开某页、跑某命令、检查某输出），不是 agent 内部的 verify 脚本。
 <rule>如果当前 design.md 含 \`## 承诺清单 / Commitments\` 段，本段必含「需求核对表」子结构（一个 markdown 表格 \`| 需求 | 状态 | 备注 |\`，状态用 ✓ / ⚠️ / ✗ 三态），对照承诺清单逐条标注。已知偏差必须主动列为 ⚠️ 或 ✗，不能省略让用户去发现。无 ## 承诺清单 段时省略本子结构。</rule>
@@ -696,6 +711,8 @@ ${DECISION_MINIMAL_RESPONSE_PROTOCOL}
 </decision-response-protocols>
 
 ${ATLAS_MENTAL_MODEL_PROTOCOL}
+
+${DESIGN_PHILOSOPHY_PROTOCOL}
 
 <behavior-section-maintenance priority="high" description="BDD 防漂移层：brainstormer 在 finalizing 产出 ## Behavior 段后的 Atlas/PM 维护">
 <rule>brainstormer 写完 design.md \`## Behavior\` 段后，立即 \`atlas_lookup\` 评估对应 atlas/20-behavior 节点（is-related / is-revision / not-found）；不直接改 atlas 文件，只在 design.md 末尾用一行自然语言注明关联。</rule>

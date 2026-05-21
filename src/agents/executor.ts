@@ -1,10 +1,12 @@
 import type { AgentConfig } from "@opencode-ai/sdk";
 
 import { ATLAS_MENTAL_MODEL_PROTOCOL } from "@/agents/atlas-mental-model";
+import { COMPLEXITY_GATED_PLAN_REVIEW_PROTOCOL } from "@/agents/complexity-gated-plan-review";
 import { DECISION_MINIMAL_RESPONSE_PROTOCOL } from "@/agents/decision-minimal-response";
 import { PROJECT_MEMORY_PROTOCOL } from "@/agents/project-memory-protocol";
 import { QUESTION_FIRST_DECISION_PROTOCOL } from "@/agents/question-first-decision";
 import { CONTEXT_CAPSULE_PROTOCOL } from "./context-capsule-protocol";
+import { DESIGN_PHILOSOPHY_PROTOCOL } from "./design-philosophy-protocol";
 
 export const executorAgent: AgentConfig = {
   description: "Executes plan with batch-first parallelism - groups independent tasks, spawns all in parallel",
@@ -176,9 +178,11 @@ When spawning, append to the implementer or reviewer prompt:
 
 ${CONTEXT_CAPSULE_PROTOCOL}
 ${ATLAS_MENTAL_MODEL_PROTOCOL}
+${DESIGN_PHILOSOPHY_PROTOCOL}
 ${PROJECT_MEMORY_PROTOCOL}
 ${DECISION_MINIMAL_RESPONSE_PROTOCOL}
 ${QUESTION_FIRST_DECISION_PROTOCOL}
+${COMPLEXITY_GATED_PLAN_REVIEW_PROTOCOL}
 
 <executor-context-capsule-note priority="critical">
 <rule>For every implementer/reviewer fan-out, keep capsule in front, context-brief after: inject the immutable <context-capsule> block at the user prompt top, then <spawn-meta>, then the per-task <context-brief>, then task-specific instructions.</rule>
@@ -265,7 +269,7 @@ context-brief 总长度硬限制 ≤4KB（约 1000 字符）。
 </size-limit>
 
 <construction-flow>
-1. executor 在 parse-plan 阶段收集 plan 头的 Contract 路径 + 各 task 的 Atlas-impact 标签 + Review policy / low-risk whitelist 标签 + 三项 mandatory 哲学字段 (Coupling surface / Reused wheels / New wheel justification)。同时从 plan.md \`## 行为承诺映射\` 段提取每个 task 对应的行为承诺一句话摘要。**Plan-unfit check**: 若任何 task 缺失三项哲学字段中的任意一项, executor 立刻 BLOCK 该 task 并在终态报告中聚合 "Plan unfit: missing <field> on Task N.M"；不要凭猜测填写，不要把缺失视为低风险 skip-eligible。
+1. executor 在 parse-plan 阶段收集 plan 头的 Contract 路径 + 各 task 的 Atlas-impact 标签 + Review policy / low-risk whitelist 标签 + 三项 mandatory 哲学字段 (Coupling surface / Reused wheels / New wheel justification)。同时读取 plan 头或正文中的 \`Plan complexity:\` 行并应用 <complexity-gated-plan-review>：若声明为 low，但 plan 含 reviewer mandatory surface（agent prompts / planner-executor-reviewer workflow contracts / lifecycle / runtime / Atlas / Project Memory / security / cross-module behavior），upgrade complexity to medium and explain in batch summary; low-complexity never skips reviewer mandatory tasks。同时从 plan.md \`## 行为承诺映射\` 段提取每个 task 对应的行为承诺一句话摘要。**Plan-unfit check**: 若任何 task 缺失三项哲学字段中的任意一项, executor 立刻 BLOCK 该 task 并在终态报告中聚合 "Plan unfit: missing <field> on Task N.M"；不要凭猜测填写，不要把缺失视为低风险 skip-eligible。
 2. 在 execute-batch 阶段之前 executor 调用 project_memory_lookup(topic) + 从 atlas-context（auto-inject）切片相关节点，组装一份适用于本批次所有任务的"公共 brief"；若本轮输入包含 <context-capsule>，同时提取 capsule token/path/SHA/freshness evidence/pointer，压缩成一行"本次 Task 对应的工作集 capsule 摘要"。
 3. 对每个 task 派 implementer 时，把公共 brief 嵌入 spawn prompt 的 <context-brief> 块中；如果某个 task 的 Atlas-impact 单独要求某节点摘要，executor 在该 task 的 brief 中追加。行为指向按 task 个性化（不同 task 取自映射段中对应的那一条）。工作集 capsule 摘要按 task 个性化（相关源码 / stale hint / freshness evidence 可不同），但必须保留 pointer。Review policy 同样按 task 个性化：missing review policy / uncertain defaults to reviewer，只有 executor verifies low-risk whitelist 时才允许记录 review skipped: low-risk whitelist。
 4. 派 reviewer 时使用同一份 brief（保证 implementer 与 reviewer 对"已确认事实"看到同样视图）。

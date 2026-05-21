@@ -101,6 +101,14 @@ status 缺省时由 primary agent 从已知证据补全，不能省略。
 config.projectMemory.promoteOnLifecycleFinish 的默认值为 false；保留字段是为了支持极少数 "auto-curate on finish" 实验场景，不作为日常路径。
 </tool-narrowing>
 
+<judgment-memory-guidance priority="high" description="Project Memory is agent-maintained Judgment Memory, not an auto-archive system">
+Project Memory is Judgment Memory（判断资产）：它保存会影响后续工程判断的 decision / lesson / risk / open question，不是聊天记录、ledger、issue body 或每次 batch 结果的自动归档系统。
+agent-maintained means the primary / coordinator agent decides what is worth remembering, explains why, and writes it explicitly; tool-side storage must not infer importance from lifecycle events.
+no Project Memory auto-promote：lifecycle_finish、lifecycle_commit、reviewer pass、batch completion、terminal report 都不能隐式写入 Project Memory；只有 agent 明确调用 project_memory_promote 或用户明确要求 remember/save 时才写入。
+可复用判断条目正文建议（prose guidance，不强制 schema）写明：applies_when（适用条件）、rationale（为什么这条判断成立 / 当时权衡）、evidence_pointer（证据来源 file:line / design / plan / lifecycle issue）、invalidation_triggers（什么变化会让这条判断失效）、usage_guidance（以后 agent 应如何使用 / 不应如何机械套用）。
+终态汇报如果读取了 Project Memory，必须说明“记忆如何影响本次判断”：采用了哪条历史判断、做了什么最小复核、哪些旧结论被判定不适用；如果没有新判断资产产生，Project Memory status=no-change 是合法 / legitimate / 正当结果。
+</judgment-memory-guidance>
+
 <anti-patterns>
 - 把 lifecycle_finish 当作 Project Memory 写入入口。
 - leaf agent 调用 project_memory_promote / project_memory_forget。

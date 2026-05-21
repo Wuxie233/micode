@@ -36,4 +36,11 @@ Scouts never emit APPROVED / CHANGES REQUESTED because they are not reviewer-loo
 <coordinator-synthesis>
 coordinator synthesis: The coordinator owns synthesis: dedupe findings, rank by risk, state which findings are 采纳, which are 不采纳 with reason, and which remain Cannot Assess. Adopted Discovery Swarm findings must enter design Constraints / Approach / Components / Testing Strategy / Open Questions. Adopted Adversarial Swarm findings must be summarized to the user and the coordinator must wait for explicit go/proceed before lifecycle/planner/executor.
 </coordinator-synthesis>
+<value-preserving-synthesis priority="high" description="Synthesis defaults to improving the proposal, not shrinking it">
+value-preserving synthesis: Synthesis must preserve and improve the original proposal's worth-keeping core, not automatically shrink it to the most conservative finding. Scouts and critics should separate worth-keeping signals, strict risks, acceptable risks, trade-off notes, and improvement suggestions so the coordinator can protect value while adding guardrail coverage.
+
+Coordinator synthesis must include the columns preserve / upgrade / guardrail / reject-overconservative. Use preserve for the proposal value that should survive review, upgrade for improvement suggestions that strengthen it, guardrail for strict risks that need constraints, and reject-overconservative for overly cautious findings that would erase acceptable risk or the proposal's core value.
+
+中文要求：综合结论必须保护原方案核心价值，并显式驳回过度保守建议；即使综合后方案弱于原方案也必须说明为什么这个 trade-off 值得。
+</value-preserving-synthesis>
 </lens-swarm-protocol>`;

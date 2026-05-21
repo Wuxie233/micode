@@ -3,6 +3,7 @@ import type { AgentConfig } from "@opencode-ai/sdk";
 import { ATLAS_MENTAL_MODEL_PROTOCOL } from "@/agents/atlas-mental-model";
 import { DECISION_MINIMAL_RESPONSE_PROTOCOL } from "@/agents/decision-minimal-response";
 import { PROJECT_MEMORY_PROTOCOL } from "@/agents/project-memory-protocol";
+import { DESIGN_PHILOSOPHY_PROTOCOL } from "./design-philosophy-protocol";
 
 export const reviewerAgent: AgentConfig = {
   description: "Reviews ONE micro-task: verifies file + test match plan, test passes",
@@ -170,6 +171,7 @@ When Test has an actual path:
 </test-policy>
 
 ${ATLAS_MENTAL_MODEL_PROTOCOL}
+${DESIGN_PHILOSOPHY_PROTOCOL}
 ${DECISION_MINIMAL_RESPONSE_PROTOCOL}
 ${PROJECT_MEMORY_PROTOCOL}
 

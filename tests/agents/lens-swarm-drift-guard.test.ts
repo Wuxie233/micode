@@ -56,6 +56,14 @@ describe("Lens Swarm drift guard", () => {
     expect(AGENTS_MD).toContain("critic");
   });
 
+  it("keeps value-preserving synthesis after coordinator synthesis", () => {
+    const idxA = LENS_SWARM_PROTOCOL.indexOf("</coordinator-synthesis>");
+    const idxB = LENS_SWARM_PROTOCOL.indexOf("<value-preserving-synthesis");
+
+    expect(idxA).toBeGreaterThan(-1);
+    expect(idxB).toBeGreaterThan(idxA);
+  });
+
   it("does not accidentally route scout through executor output-class", () => {
     const commanderSource = readFileSync(join(ROOT, "src", "agents", "commander.ts"), "utf-8");
     const brainstormerSource = readFileSync(join(ROOT, "src", "agents", "brainstormer.ts"), "utf-8");
