@@ -40,4 +40,10 @@ describe("brainstormer Lens Swarm prompt contract", () => {
     expect(PROMPT).toContain("redteam");
     expect(PROMPT).toContain("yagni");
   });
+
+  it("requires value-preserving adversarial synthesis instead of risk-only convergence", () => {
+    expect(PROMPT).toContain("value-preserving synthesis");
+    expect(PROMPT).toContain("reject-overconservative");
+    expect(PROMPT).toMatch(/preserve[\s\S]*upgrade[\s\S]*guardrail/);
+  });
 });

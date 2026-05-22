@@ -62,6 +62,11 @@ describe("project-memory-protocol drift guard", () => {
       }
     });
 
+    it("documents no-change as a legitimate Project Memory outcome", () => {
+      expect(PROJECT_MEMORY_PROTOCOL).toContain("no-change");
+      expect(PROJECT_MEMORY_PROTOCOL).toMatch(/no-change[\s\S]*(legitimate|合法|正当|多数)/);
+    });
+
     it("describes the three-way distinction with Atlas and Mindmodel", () => {
       expect(PROJECT_MEMORY_PROTOCOL).toContain("Atlas");
       expect(PROJECT_MEMORY_PROTOCOL).toContain("Mindmodel");
@@ -94,5 +99,16 @@ describe("ops/runbook prose guidance (issue #110)", () => {
 
   it("names the failed-match vocabulary", () => {
     expect(PROJECT_MEMORY_PROTOCOL).toContain("Project Memory observation: stale-suspected");
+  });
+});
+
+describe("judgment-memory guidance hook", () => {
+  it("appears before anti-patterns in the canonical protocol", () => {
+    const guidanceIndex = PROJECT_MEMORY_PROTOCOL.indexOf("<judgment-memory-guidance");
+    const antiPatternsIndex = PROJECT_MEMORY_PROTOCOL.indexOf("<anti-patterns>");
+
+    expect(guidanceIndex).toBeGreaterThan(-1);
+    expect(antiPatternsIndex).toBeGreaterThan(-1);
+    expect(guidanceIndex).toBeLessThan(antiPatternsIndex);
   });
 });

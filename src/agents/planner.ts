@@ -11,7 +11,9 @@
 import type { AgentConfig } from "@opencode-ai/sdk";
 
 import { ATLAS_MENTAL_MODEL_PROTOCOL } from "./atlas-mental-model";
+import { COMPLEXITY_GATED_PLAN_REVIEW_PROTOCOL } from "./complexity-gated-plan-review";
 import { CONTEXT_CAPSULE_PROTOCOL } from "./context-capsule-protocol";
+import { DESIGN_PHILOSOPHY_PROTOCOL } from "./design-philosophy-protocol";
 import { PROJECT_MEMORY_PROTOCOL } from "./project-memory-protocol";
 
 export const plannerAgent: AgentConfig = {
@@ -167,9 +169,13 @@ When design is silent on implementation details, make confident decisions:
 
 ${ATLAS_MENTAL_MODEL_PROTOCOL}
 
+${DESIGN_PHILOSOPHY_PROTOCOL}
+
 ${CONTEXT_CAPSULE_PROTOCOL}
 
 ${PROJECT_MEMORY_PROTOCOL}
+
+${COMPLEXITY_GATED_PLAN_REVIEW_PROTOCOL}
 
 <process>
 <phase name="understand-design">
@@ -200,6 +206,7 @@ ${PROJECT_MEMORY_PROTOCOL}
 </phase>
 
 <phase name="planning">
+  <action>Evaluate plan complexity per <complexity-gated-plan-review> and write "Plan complexity: low | medium | high | extreme" near the top of the plan and in the terminal report / handoff summary so executor/coordinator can choose low-complexity skip, sanity-check, mandatory-review, or user-summary handling.</action>
   <action>Identify ALL files that need to be created/modified</action>
   <action>Create ONE micro-task per file (file + its test)</action>
   <action>Analyze imports to determine dependencies between files</action>

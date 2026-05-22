@@ -116,6 +116,15 @@ describe("planner agent", () => {
     expect(prompt).toContain("立即 `atlas_lookup` 查相关 atlas/20-behavior 节点");
   });
 
+  it("should inject complexity-gated plan review guidance into the planner prompt", async () => {
+    const { plannerAgent } = await import("../../src/agents/planner");
+    const prompt = plannerAgent.prompt ?? "";
+
+    expect(prompt).toContain("complexity-gated");
+    expect(prompt).toContain("Plan complexity");
+    expect(prompt).toContain("low-complexity skip");
+  });
+
   it("should still parse as a valid module and export plannerAgent", async () => {
     const mod = await import("../../src/agents/planner");
     expect(mod.plannerAgent).toBeDefined();

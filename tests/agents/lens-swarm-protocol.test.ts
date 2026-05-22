@@ -40,4 +40,24 @@ describe("Lens Swarm protocol prompt fragment", () => {
     expect(protocol).toContain("yagni");
     expect(protocol).toContain("explicit critic-role compatibility");
   });
+
+  it("requires value-preserving synthesis signals and coordinator columns", () => {
+    const protocol = LENS_SWARM_PROTOCOL;
+
+    expect(protocol).toContain("value-preserving");
+    expect(protocol).toContain("preserve");
+    expect(protocol).toContain("improve");
+    expect(protocol).toContain("guardrail");
+    expect(protocol).toContain("reject-overconservative");
+    expect(protocol).toContain("保护原方案核心价值");
+    expect(protocol).toContain("显式驳回过度保守建议");
+    expect(protocol).toContain("即使综合后方案弱于原方案也必须说明为什么这个 trade-off 值得");
+    expect(protocol).toContain("acceptable risk");
+    expect(protocol).toContain("worth-keeping");
+    expect(protocol).toContain("strict risks");
+    expect(protocol).toContain("acceptable risks");
+    expect(protocol).toContain("trade-off");
+    expect(protocol).toContain("improvement suggestions");
+    expect(protocol).toContain("preserve / upgrade / guardrail / reject-overconservative");
+  });
 });

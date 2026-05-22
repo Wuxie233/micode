@@ -542,6 +542,60 @@ ops / 诊断类任务若触及 `atlas/20-behavior` / `atlas/40-decisions` / `atl
 
 Prompt 单源在 `src/agents/executor-direct.ts`、`src/agents/investigator.ts`、`src/agents/project-memory-protocol.ts`、`src/agents/atlas-mental-model.ts`。drift 由 `tests/agents/executor-direct-reuse-first-ops.test.ts`、`tests/agents/investigator-reuse-first-ops.test.ts`、`tests/agents/project-memory-protocol.test.ts`（扩展）、`tests/agents/atlas-mental-model.test.ts`（扩展）、`tests/agents/agents-md-reuse-first-ops.test.ts`（本节镜像 grep guard）共同守护。本节是 markdown 镜像，命名和段落顺序需保持一致。
 
+## Design Philosophy Driven Workflow v1
+
+micode 把 Design Philosophy 作为 workflow 顶层原则层：它不替代 Goal Contract、lifecycle、Project Memory、Atlas 或 Mindmodel，而是把任务边界、agent 判断、知识回流连接成一条可复用的工程判断链。本节是 AGENTS.md mirror，避免 prompt / docs / tests drift。
+
+### 三层主线
+
+- **Task Contract**：所有计划与执行边界必须锚定 Goal Contract acceptance evidence、boundary-first task fields 与 Complexity-Gated Plan Review，确保任务不是按文件数量机械切分，而是按语义 / coupling / reuse / contract boundary 切分。
+- **Judgment**：agent 在设计、综合、计划、执行、汇报时必须显式使用工程判断：保留原始用户价值、识别真正风险、用保守默认处理执行期遗漏的 sub-decision，并把不明显 trade-off 写进决策中心汇报。
+- **Knowledge Loop**：把可复用 decision / lesson / risk / open question 通过授权 coordinator 路径沉淀为 Judgment Memory，并在重复出现、证据充分、项目局部稳定时进入 project-scoped skill incubation；不是后台自动归档。
+
+### Value-Preserving Synthesis
+
+Lens Swarm / critic / reviewer 的综合结论必须保护原方案核心价值，而不是自动收缩到最保守版本。Coordinator synthesis 使用四列：`preserve` / `upgrade` / `guardrail` / `reject-overconservative`。
+
+- `preserve`：保留原方案值得保护的用户价值或技术价值。
+- `upgrade`：采纳能增强方案的改进建议。
+- `guardrail`：把真实风险转成约束、review policy、测试或 recoverability 保护。
+- `reject-overconservative`：显式驳回会抹掉核心价值、仅因过度谨慎而削弱方案的建议，并说明为什么可接受。
+
+### Complexity-Gated Plan Review
+
+计划评审强度按风险和 coupling 分级，不默认给所有计划新增沉重流程，也不允许高风险计划跳过 review。四个 complexity tiers：
+
+- `low-complexity skip`：窄范围、低风险、无 workflow surface / deploy / risky side effects 时，可跳过额外 plan review，继续普通 executor / reviewer flow。
+- `medium-complexity sanity check`：多文件或中等 task count、少量 Goal Contract AC、低风险 side effects 时，coordinator 做 boundary-first / evidence / reviewer-policy sanity check。
+- `high-complexity mandatory review`：触及 workflow surface、显著风险、subagent divergence、coupled boundaries 或非平凡 AC 时，执行前必须有明确 review evidence。
+- `extreme-complexity user summary`：大范围 workflow contract、高风险 deploy / destructive side effects、大量 AC 或 unresolved divergence 时，先给用户 concise summary 并在主流程要求时等待 explicit go。
+
+### Decision-Centric Reporting
+
+终态汇报应说明用户可见效果、已接受的 trade-off、Goal Contract 完成证据，以及 agent 代表用户采用的默认决策。它强调「为什么这样判断」而不是罗列工具动作；当 Judgment 与风险约束改变方案时，报告必须指出 preserve / upgrade / guardrail / reject-overconservative 的结果。
+
+### Judgment Memory
+
+Project Memory 是 Judgment Memory：保存会影响后续工程判断的 decision / lesson / risk / open question，而不是聊天记录、ledger、issue body 或每个 batch 结果的自动归档。agent-maintained 表示 primary / coordinator 在语义 checkpoint 判断什么值得记住、为什么值得记住，并显式调用授权工具写入；工具侧不从 lifecycle 事件自动推断重要性。
+
+### Project-Scoped Skill Incubation
+
+Project-Scoped Skill Incubation 只覆盖本项目内重复出现、证据充分、可安全复用的局部工作流。parent agent 在使用前做 preflight：确认触发条件仍匹配、证据仍新鲜、workflow 仍是 repo-local；若发现漂移，输出 `Skill observation: stale-suspected`，选择 repair / demote / deprecate / skip，不盲用旧 skill。它不写全局 skill、不注册 hook、不增加 runtime/tool 变更。
+
+### 不引入
+
+- no /goal slash command
+- no global skill auto-generation
+- no Project Memory auto-promote
+- no background long-running loop
+- no score dashboard
+- no default full plan-reviewer new agent
+- no lifecycle replacement
+
+### Drift guard
+
+Prompt 单源与相关协议文件包括 `design-philosophy-protocol.ts`、`lens-swarm-protocol.ts`、`complexity-gated-plan-review.ts`、`project-scoped-skill-incubation.ts`、`project-memory-protocol.ts`。本节是 AGENTS.md markdown mirror，drift 由 `tests/agents/agents-md-design-philosophy.test.ts` 守护；命名、三层主线、四个 complexity tiers、七条 hard non-goals 与 value-preserving synthesis tokens 必须保持一致。
+
 ## Knowledge Bootstrap Commands
 
 micode 提供三条零参数 orchestrator 命令，用单一入口建立 / 大更新 / 体检三层项目知识库 (`/init` → `ARCHITECTURE.md` + `CODE_STYLE.md`；`/mindmodel` → `.mindmodel/`；`/atlas-init` → `atlas/`)。三条命令均路由到 `knowledge-bootstrap-orchestrator` agent，由该 agent 按 mode 串行调度现有 `project-initializer` / `mm-orchestrator` / `atlas-initializer` 子流程。
