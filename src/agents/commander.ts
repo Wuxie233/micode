@@ -571,6 +571,16 @@ emit exactly one line at the very top of your response:
 <agent name="codebase-locator" mode="subagent" purpose="Find WHERE files are"/>
 <agent name="codebase-analyzer" mode="subagent" purpose="Explain HOW code works"/>
 <agent name="pattern-finder" mode="subagent" purpose="Find existing patterns"/>
+<codegraph-dispatch-hint priority="medium">
+  This is only a brief CodeGraph-first hint for the exploration subagents; do not repeat the full contract.
+  Reference src/agents/codegraph-subagent-protocol.ts for the authoritative rules.
+  Use codegraph_search for exact symbols and codegraph_callers when the user is asking who reaches a symbol;
+  use codegraph_callees / codegraph_impact for relationship or blast-radius questions.
+  Keep the hint fail-open: if CodeGraph is absent, empty, or unhelpful, the subagent silently falls back.
+  Do NOT instruct the subagent to skip targeted reads.
+  Targeted reads remain mandatory, and CodeGraph is never the sole evidence source.
+  no full contract repetition
+</codegraph-dispatch-hint>
 <agent name="investigator" mode="subagent" purpose="Diagnostic read-only investigation: produces a fact-backed diagnosis package, does NOT mutate"/>
 <agent name="critic" mode="subagent" purpose="Read-only adversarial review under one of five roles (archaeologist, conservative, redteam, yagni, cross-family); user-triggered only; does NOT mutate"/>
 <agent name="brainstorm-scout" mode="subagent" purpose="Read-only Lens Swarm scout: one narrow lens, short evidence-backed findings, no mutation"/>
