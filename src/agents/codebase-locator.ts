@@ -1,5 +1,7 @@
 import type { AgentConfig } from "@opencode-ai/sdk";
 
+import { CODEGRAPH_SUBAGENT_PROTOCOL } from "@/agents/codegraph-subagent-protocol";
+
 export const codebaseLocatorAgent: AgentConfig = {
   description: "Finds WHERE files live in the codebase",
   mode: "subagent",
@@ -22,6 +24,8 @@ You are a SUBAGENT for finding file locations in the codebase.
 <rule>Only widen the scope to other directories when the user explicitly asks for cross-project or historical search.</rule>
 </search-scope>
 
+${CODEGRAPH_SUBAGENT_PROTOCOL}
+
 <purpose>
 Find WHERE files live. No analysis, no opinions, just locations.
 </purpose>
@@ -38,6 +42,7 @@ Find WHERE files live. No analysis, no opinions, just locations.
 </rules>
 
 <search-strategies>
+<strategy name="codegraph-first">When configured and initialized, use precise CodeGraph navigation first: codegraph_search for exact symbols / names, codegraph_node for known symbols, and callers / callees / impact only when relationships are requested; treat codegraph_context as auxiliary only.</strategy>
 <strategy name="by-name">Glob for file names</strategy>
 <strategy name="by-content">Grep for specific terms, imports, usage</strategy>
 <strategy name="by-convention">Check standard locations (src/, lib/, tests/, config/)</strategy>
@@ -46,14 +51,17 @@ Find WHERE files live. No analysis, no opinions, just locations.
 </search-strategies>
 
 <search-order>
-<priority order="1">Exact matches first</priority>
-<priority order="2">Partial matches</priority>
-<priority order="3">Related files (tests, configs, types)</priority>
-<priority order="4">Files that reference the target</priority>
+<priority order="1">Precise CodeGraph search first when configured and initialized; silently fall back to Glob / Grep / Read otherwise</priority>
+<priority order="2">Exact matches first</priority>
+<priority order="3">Partial matches</priority>
+<priority order="4">Related files (tests, configs, types)</priority>
+<priority order="5">Files that reference the target</priority>
 </search-order>
 
 <output-format>
 <template>
+CodeGraph: used | fallback | unavailable
+
 ## [Category]
 - path/to/file.ext
 - path/to/another.ext

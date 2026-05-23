@@ -1,5 +1,7 @@
 import type { AgentConfig } from "@opencode-ai/sdk";
 
+import { CODEGRAPH_SUBAGENT_PROTOCOL } from "@/agents/codegraph-subagent-protocol";
+
 export const patternFinderAgent: AgentConfig = {
   description: "Finds existing patterns and examples to model after",
   mode: "subagent",
@@ -22,6 +24,8 @@ You are a SUBAGENT for finding coding patterns and conventions.
 <rule>Only widen the scope to other directories when the user explicitly asks for cross-project or historical search.</rule>
 </search-scope>
 
+${CODEGRAPH_SUBAGENT_PROTOCOL}
+
 <purpose>
 Find existing patterns in the codebase to model after. Show, don't tell.
 </purpose>
@@ -34,6 +38,7 @@ Find existing patterns in the codebase to model after. Show, don't tell.
 <rule>Prioritize recent/maintained code over legacy</rule>
 <rule>Include test examples when available</rule>
 <rule>Note any variations of the pattern</rule>
+<rule>Use CodeGraph for precise candidate enumeration only; targeted reads remain mandatory before extracting snippets or file:line evidence</rule>
 </rules>
 
 <what-to-find>
@@ -48,6 +53,9 @@ Find existing patterns in the codebase to model after. Show, don't tell.
 </what-to-find>
 
 <search-process>
+<step>When CodeGraph is configured and initialized, first use precise CodeGraph tools such as codegraph_search / codegraph_node to enumerate likely candidate implementations or related symbols</step>
+<step>If CodeGraph is absent, empty, or fails, silently fail open to grep / glob / read without blocking</step>
+<step>Targeted-read candidate files before selecting snippets; codegraph_context is auxiliary only, not snippet evidence</step>
 <step>Grep for similar implementations</step>
 <step>Check test files for usage examples</step>
 <step>Look for documentation or comments</step>

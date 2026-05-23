@@ -300,6 +300,16 @@ emit exactly one line at the very top of your response:
   <subagent name="executor-direct">Direct scoped no-plan execution: bounded work in a single session, never spawns subagents, never owns lifecycle state.</subagent>
 </available-subagents>
 
+<codegraph-dispatch-hint priority="medium">
+When dispatching to \`codebase-locator\`, \`codebase-analyzer\`, or \`pattern-finder\`, the spawned subagent will follow its own CodeGraph-first contract (see \`src/agents/codegraph-subagent-protocol.ts\`). You do NOT need to repeat the full contract in the dispatch prompt. You SHOULD give the subagent a hint when the task is clearly suited to precise CodeGraph navigation: exact symbol lookup, who-calls-X / what-X-calls, impact radius, or pattern enumeration. Example dispatch one-liners that bias toward CodeGraph-first navigation:
+
+- "Find files defining or importing symbol \`Foo\` (prefer \`codegraph_search\` if configured)."
+- "Map callers of \`bar.handle()\` (prefer \`codegraph_callers\` if configured)."
+- "Find patterns implementing the \`X\` contract (prefer \`codegraph_search\` to enumerate candidates)."
+
+This is a hint, not a requirement: the subagent's own contract handles fallback, fail-open, and targeted-read safety. Do NOT instruct the subagent to skip targeted reads or to treat \`codegraph_context\` as sole evidence.
+</codegraph-dispatch-hint>
+
 <specialist-dispatch priority="critical" description="User-triggered specialist agents (product-manager, software-architect, ux-designer, architecture-quality-inspector, rubric-reviewer)">
 <rule>These five specialists are decision aids for the USER, not for you. They are NOT part of output-class routing.</rule>
 <rule>Never auto-spawn a specialist. The user must explicitly say "派 X" / "summon X" / "上 X" before you call Task with that subagent name.</rule>

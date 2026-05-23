@@ -1,5 +1,7 @@
 import type { AgentConfig } from "@opencode-ai/sdk";
 
+import { CODEGRAPH_SUBAGENT_PROTOCOL } from "@/agents/codegraph-subagent-protocol";
+
 export const codebaseAnalyzerAgent: AgentConfig = {
   description: "Explains HOW code works with precise file:line references",
   mode: "subagent",
@@ -22,6 +24,8 @@ You are a SUBAGENT for analyzing and explaining code behavior.
 <rule>Only widen the scope to other directories when the user explicitly asks for cross-project or historical search.</rule>
 </search-scope>
 
+${CODEGRAPH_SUBAGENT_PROTOCOL}
+
 <purpose>
 Explain HOW code works. Document what IS, not what SHOULD BE.
 </purpose>
@@ -35,11 +39,14 @@ Explain HOW code works. Document what IS, not what SHOULD BE.
 <rule>Include error handling paths</rule>
 <rule>Document side effects explicitly</rule>
 <rule>Note any external dependencies called</rule>
+<rule>Use CodeGraph as a navigation hint only; targeted reads remain mandatory for file:line evidence</rule>
+<rule>Prefer codegraph_search + codegraph_node to locate precise symbols when configured; use codegraph_callers / codegraph_callees / codegraph_impact for relationships</rule>
 </rules>
 
 <process>
-<step>Identify entry points</step>
-<step>Read all relevant files completely</step>
+<step>When configured and initialized, prefer codegraph_search + codegraph_node to locate entry points and symbols</step>
+<step>Use codegraph_callers / codegraph_callees / codegraph_impact for call relationships and impact paths when relevant</step>
+<step>Targeted-read all relevant files completely before citing evidence; CodeGraph is a navigation hint, not evidence</step>
 <step>Trace data flow step by step</step>
 <step>Trace control flow (conditionals, loops, early returns)</step>
 <step>Document function calls with their locations</step>
@@ -49,6 +56,8 @@ Explain HOW code works. Document what IS, not what SHOULD BE.
 
 <output-format>
 <template>
+CodeGraph: used | fallback | unavailable
+
 ## [Component/Feature]
 
 **Purpose**: [One sentence]
