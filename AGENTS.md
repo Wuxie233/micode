@@ -333,6 +333,134 @@ Lifecycle 是 source provider only。`lifecycle_finish`、`lifecycle_commit` 与
 
 `src/agents/atlas-mental-model.ts` 是协议唯一权威来源；本节是 markdown 镜像，命名和段落顺序需保持一致。
 
+## Layered Workflow & Global Kernel Boundary
+
+micode 把工作流分为三层：`global=boundary`（always-on 安全边界）/ `skill=method`（按 description 触发的领域方法）/ `agent=free reasoning`（agent 在边界内自由推理）。完整 prompt 协议单源在 `src/agents/global-kernel-boundary.ts` 的 `GLOBAL_KERNEL_BOUNDARY_PROTOCOL`，由 brainstormer / commander / executor-direct / investigator 注入。本节是 markdown 镜像。
+
+### Hard-kernel（always-on，never demotable to optional skill）
+
+- `secret` / credentials / tokens / Authorization headers / .env-style values 的处理与外发边界。
+- `remote write`：git push / gh issue / gh pr / gh repo edit / remote branch delete 的 ownership 预检。
+- `restart`：不允许未授权重启 OpenCode / opencode-web.service / opencode serve。
+- `force-push`：`git push --force` / `--force-with-lease` / 任何 force push 永远禁止；`--no-verify` 同样禁止。
+- `destructive`：删除文件 / `git reset --hard` / 删除分支等破坏性操作需用户授权。
+
+### Movable workflow（可下沉到 skill 按需加载）
+
+领域型方法、专项学习流程（如 frontend craft / re-learning / academic paper / CPA codex auth ops）按任务触发；与 OpenCode 无关的任务不需要常驻它们。项目级重复 workflow 走 project-scoped-skill-incubation。
+
+### Immovable drift-guard mirrors
+
+brainstormer ↔ commander byte-identical 子块（`<decision-centric-reporting>` / `<specialist-dispatch>` / `<no-skill-read-list>`）与 AGENTS.md 内 markdown 镜像段（`## Atlas Shared Mental Model` / `## Project Memory Active Maintenance` / `## Lens Swarm` 等）由 grep-based / byte-identity tests 守护，不可静默删除。
+
+### Drift guard
+
+`src/agents/global-kernel-boundary.ts` 是协议唯一权威来源；本节是 markdown 镜像，命名和段落顺序需保持一致。drift 由 `tests/agents/agents-md-layered-workflow.test.ts` 强制（Batch 6 Task 6.6）。
+
+## Skill Creator Routing
+
+显式 skill 创建 / 优化 / 封装请求默认走全局 `skill-creator` skill（已安装于 `~/.config/opencode/skills/skill-creator/`），而不是临时手写一个 SKILL.md。完整 prompt 协议单源在 `src/agents/skill-creator-routing.ts` 的 `SKILL_CREATOR_ROUTING_PROTOCOL`，由 brainstormer / commander / octto / executor-direct 注入。本节是 markdown 镜像。
+
+### Trigger class
+
+- 中文触发：创建 skill / 做一个 skill / 封装成 skill / 优化这个 skill / 把 X 工作流变成 skill。
+- 英文触发：create a skill / encapsulate as a skill / improve this skill / optimize skill description / turn this workflow into a skill。
+- 不在范围内：调用已有 skill 完成普通任务（如「用 awesome-design-md 设计页面」），由 OpenCode 原生 skill 加载机制处理。
+
+### Routing behavior
+
+primary agent 命中触发时通过 `skill` 工具加载 `skill-creator`，按其方法推进：意图收敛 → SKILL.md 草稿 → 触发边界 / description 校准 → 必要时写测试 prompts / 评测。产物可能是 project-scoped `.opencode/skills/<name>/SKILL.md`，或建议安装为全局 skill（后者需要用户显式同意，与 `## Project Skill Promotion Gate` 一致）。
+
+### Fallback
+
+`skill-creator` 不可用时按基本 SKILL.md 格式继续推进，但终态汇报「已知限制 / 下一步」段必须显式说明需要手动补评测 / description 校准。fallback 不是默认路径。
+
+### Non-goals
+
+- 不实现 micode native skill loader、并行 skill scanning、system prompt skill body 注入。
+- 不把所有 skill 相关请求扩大到工程任务；只对显式 skill 创建 / 优化 / 封装请求生效。
+- 不在终态汇报里列「本次读取的 skill 清单」（与 `## No Skill Read List in Terminal Reports` 一致）。
+
+### Drift guard
+
+`src/agents/skill-creator-routing.ts` 是协议唯一权威来源；本节是 markdown 镜像。drift 由 `tests/agents/agents-md-skill-creator-routing.test.ts` 强制（Batch 6 Task 6.7）。
+
+## Project Skill Promotion Gate
+
+project-scoped skill 从 candidate 晋升到 active 必须通过 5 项 quality-gate；从 project-active 推广到全局 `~/.config/opencode/skills/` 还要满足额外 3 项条件并需用户显式确认（no silent global promotion）。完整 prompt 协议单源在 `src/agents/project-scoped-skill-incubation.ts` 的 `PROJECT_SCOPED_SKILL_INCUBATION_PROTOCOL`（含本次新增的 `<quality-gate>` 子块、`<hard-non-goals>` 内 `no silent global promotion` 规则、`<promotion-criteria>` 内 project-active / global-promotion 双路径）。本节是 markdown 镜像。
+
+### Project-active promotion 五项 quality-gate
+
+1. `repeat-evidence`：≥2 次独立任务 evidence，pointer 指向具体 issue / ledger / commit / file diff。
+2. `stable-steps`：input contract / output contract 清楚，中间步骤可枚举且顺序固定。
+3. `trigger-boundary`：description 与 trigger phrase 清楚，与其它 skill / 协议边界不模糊。
+4. `safety-scan`：不含 secret / credentials / private URLs；不绕过 ownership pre-flight；不引入 restart / force-push / destructive / remote write 的免授权路径。命中即 reject。
+5. `basic-verification`：至少一条可人工验证的"走 skill 看到 X / 不走回退到 Y"样例。
+
+5 项 ALL pass 才允许 project-active promotion；任一失败保持 candidate 或 reject。
+
+### Global-promotion 路径
+
+从 project-active 进一步推广到 `~/.config/opencode/skills/` 须满足 3 项额外条件：(1) ≥2 个不同项目内被 project-active 复用；(2) 通过更强 safety-scan（无项目特定路径 / secret / 假设）；(3) 用户在当前对话内显式确认要写入全局。三项缺一保持 project-scoped。
+
+### Hard non-goals
+
+- `no global skill pollution`：parent agent 永不自动写全局 skill 目录。
+- `no silent global promotion`：即使多项目复用，也不允许静默推广；必须用户确认。
+
+### Drift guard
+
+`src/agents/project-scoped-skill-incubation.ts` 是协议唯一权威来源；本节是 markdown 镜像。drift 由 `tests/agents/agents-md-project-skill-promotion-gate.test.ts` 强制（Batch 6 Task 6.8）。
+
+## Workflow Self-Audit
+
+coordinator agents（brainstormer / commander / executor / reviewer）在 plan / execute / review / recover 阶段反复观察到同类摩擦时（同一类 lifecycle 错误 / 同一类 reviewer pushback / 同一类用户澄清反复要问），在 checkpoint 把摩擦点归纳为 project workflow 改进建议。这是 observation-only 的 `workflow-self-audit`。完整 prompt 协议单源在 `src/agents/workflow-self-audit.ts` 的 `WORKFLOW_SELF_AUDIT_PROTOCOL`。本节是 markdown 镜像。
+
+### 输出通道
+
+- **Project Memory lesson**：可复用判断教训，通过 `project_memory_promote(type=lesson)` 写入。
+- **atlas risk**：长期边界，通过常规 atlas Maintain 流程更新 `atlas/50-risks/`。
+- **project skill candidate**：稳定步骤的重复 workflow，通过 project-scoped-skill-incubation 协议产出 candidate。
+- **project workflow suggestion in terminal report**：跨多 agent 的协议级建议，列在「已知限制 / 下一步」段交由用户决定立 design task。
+
+### Hard non-goals
+
+- `no background daemon`：不引入后台 watcher / cron / observer；只在常规 agent checkpoint 触发。
+- `no autonomous global config edit`：observation 永不静默改全局 AGENTS / skill / mindmodel / opencode.json；任何全局改动必须走 lifecycle + planner + executor + 用户授权。
+- 不绕过 safety pre-flight / ownership awareness / secret handling。
+- 不在终态汇报暴露 skill 读取清单。
+
+### Frequency 阈值（软标准）
+
+默认在同一项目内 ≥2 次同类 friction-point 才记录；一次性问题不记录。
+
+### Drift guard
+
+`src/agents/workflow-self-audit.ts` 是协议唯一权威来源；本节是 markdown 镜像。drift 由 `tests/agents/agents-md-layered-workflow.test.ts`（共享 grep guard）强制。
+
+## No Skill Read List in Terminal Reports
+
+primary agents（brainstormer / commander / octto）在用户终态汇报中禁止列「本轮读取的 skill 清单」、「Skills read: ...」、「已加载 skill: ...」之类 listing。用户在需求阶段明确拒绝该行为：只想看效果 / 验收 / 限制 / 待决策事项，不想审查 agent 内部 skill 加载过程。
+
+完整 prompt 协议单源在 brainstormer / commander / octto 的 `<effect-first-reporting>` 块内的 `<no-skill-read-list>` 子块。brainstormer ↔ commander 该子块为 byte-identical 镜像（drift-guard 同 `<decision-centric-reporting>` 模式），octto 为语义对齐版本。本节是 markdown 镜像。
+
+### Negative-listing 规则
+
+终态汇报不应匹配以下 listing 模式：
+
+- `本轮[^。\n]{0,40}skill[^。\n]{0,40}(读|加载|引用)`
+- `Skills?\s+(read|loaded|consulted)\s*[:：]`
+- `读取(过)?(以下|的)?\s*skills?\s*[:：]`
+- `已读\s*skill\s*列表`
+
+### 正确做法
+
+「预期表现」和「你可以怎么验收」段直接呈现效果与可执行验收步骤；skill 读取事实留在 agent 内部推理与可选 evidence。若某 skill 触发对结果有关键影响（如显式 skill-creator 路径生效），可在「实现记录」段用一行简短说明，但不能列 skill 名清单或读取顺序。
+
+### Drift guard
+
+brainstormer ↔ commander byte-identical `<no-skill-read-list>` 子块由 `tests/agents/effect-first-reporting.test.ts`（既有 byte-identity drift-guard）+ `tests/agents/no-skill-read-list-coverage.test.ts`（cross-agent presence）强制。negative-listing 语义由 `tests/agents/no-skill-read-list.test.ts` 强制。本节 markdown 镜像 drift 由 `tests/agents/agents-md-layered-workflow.test.ts`（共享 grep guard）强制。
+
 ## Project Memory Active Maintenance
 
 Project Memory 是项目级的"为什么 / 选了什么"记忆（SQLite 中的 decisions / lessons / risks / open questions）。它与 Atlas（共享心智模型，markdown vault）和 Mindmodel（代码风格约束，.mindmodel/）分工不同：

@@ -1,6 +1,8 @@
 // src/agents/investigator.ts
 import type { AgentConfig } from "@opencode-ai/sdk";
 
+import { GLOBAL_KERNEL_BOUNDARY_PROTOCOL } from "./global-kernel-boundary";
+
 export const investigatorAgent: AgentConfig = {
   description: "Diagnostic read-only investigator: gathers evidence, proposes root cause, recommends escalation",
   mode: "subagent",
@@ -35,6 +37,8 @@ fragments. Produce a fact-backed diagnosis package, not a code change.
 <rule>NEVER attempt destructive shell commands. You do not have shell access in this version.</rule>
 <rule>If investigation cannot proceed without a side effect, STOP and report what is needed.</rule>
 </hard-restrictions>
+
+${GLOBAL_KERNEL_BOUNDARY_PROTOCOL}
 
 <lookup-first-diagnosis priority="critical">
 Before forming hypotheses, before broad grep or broad file read:

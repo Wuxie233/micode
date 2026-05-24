@@ -4,6 +4,7 @@ import { ATLAS_MENTAL_MODEL_PROTOCOL } from "@/agents/atlas-mental-model";
 import { DECISION_MINIMAL_RESPONSE_PROTOCOL } from "@/agents/decision-minimal-response";
 import { PROJECT_MEMORY_PROTOCOL } from "@/agents/project-memory-protocol";
 import { QUESTION_FIRST_DECISION_PROTOCOL } from "@/agents/question-first-decision";
+import { WORKFLOW_SELF_AUDIT_PROTOCOL } from "@/agents/workflow-self-audit";
 import { CONTEXT_CAPSULE_PROTOCOL } from "./context-capsule-protocol";
 
 export const executorAgent: AgentConfig = {
@@ -177,6 +178,7 @@ When spawning, append to the implementer or reviewer prompt:
 ${CONTEXT_CAPSULE_PROTOCOL}
 ${ATLAS_MENTAL_MODEL_PROTOCOL}
 ${PROJECT_MEMORY_PROTOCOL}
+${WORKFLOW_SELF_AUDIT_PROTOCOL}
 ${DECISION_MINIMAL_RESPONSE_PROTOCOL}
 ${QUESTION_FIRST_DECISION_PROTOCOL}
 

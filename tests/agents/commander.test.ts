@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { primaryAgent } from "../../src/agents/commander";
+import { WORKFLOW_SELF_AUDIT_PROTOCOL } from "../../src/agents/workflow-self-audit";
 
 const COMMANDER_SOURCE = readFileSync(join(__dirname, "..", "..", "src", "agents", "commander.ts"), "utf-8");
 
@@ -179,6 +180,18 @@ describe("commander context capsule v2 hook", () => {
     expect(note).toContain("skipped_rereads");
     expect(note).toContain("targeted_rereads");
     expect(note).toContain("new_searches");
+  });
+});
+
+describe("commander workflow self-audit protocol", () => {
+  it("injects workflow-self-audit after skill-creator routing", () => {
+    expect(primaryAgent.prompt).toContain(WORKFLOW_SELF_AUDIT_PROTOCOL);
+
+    const skillRoutingIndex = primaryAgent.prompt?.indexOf("<skill-creator-routing") ?? -1;
+    const workflowAuditIndex = primaryAgent.prompt?.indexOf("<workflow-self-audit") ?? -1;
+
+    expect(skillRoutingIndex).toBeGreaterThan(-1);
+    expect(workflowAuditIndex).toBeGreaterThan(skillRoutingIndex);
   });
 });
 

@@ -35,4 +35,12 @@ describe("executor agent", () => {
     expect(source).toContain("Promise.allSettled");
     expect(source).toContain("hard_failure: respawn with a corrected prompt.");
   });
+
+  it("should inject workflow self-audit protocol with other context protocols", async () => {
+    const fs = await import("node:fs/promises");
+    const source = await fs.readFile("src/agents/executor.ts", "utf-8");
+
+    expect(source).toContain("WORKFLOW_SELF_AUDIT_PROTOCOL");
+    expect(source).toContain("${PROJECT_MEMORY_PROTOCOL}\n${WORKFLOW_SELF_AUDIT_PROTOCOL}");
+  });
 });

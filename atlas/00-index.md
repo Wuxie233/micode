@@ -52,6 +52,7 @@ micode 为使用 OpenCode 的开发者和 agent 编排者提供一套“先澄�
 - [[Project Memory 工作流]]
 - [[专家评审路由]]
 - [[有界 Upstream Continuation 自动重试]]
+- [[分层工作流与 Skill 创建路由]]
 
 ## 上下文层 (30-context)
 

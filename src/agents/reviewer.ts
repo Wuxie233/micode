@@ -3,6 +3,7 @@ import type { AgentConfig } from "@opencode-ai/sdk";
 import { ATLAS_MENTAL_MODEL_PROTOCOL } from "@/agents/atlas-mental-model";
 import { DECISION_MINIMAL_RESPONSE_PROTOCOL } from "@/agents/decision-minimal-response";
 import { PROJECT_MEMORY_PROTOCOL } from "@/agents/project-memory-protocol";
+import { WORKFLOW_SELF_AUDIT_PROTOCOL } from "@/agents/workflow-self-audit";
 
 export const reviewerAgent: AgentConfig = {
   description: "Reviews ONE micro-task: verifies file + test match plan, test passes",
@@ -172,6 +173,7 @@ When Test has an actual path:
 ${ATLAS_MENTAL_MODEL_PROTOCOL}
 ${DECISION_MINIMAL_RESPONSE_PROTOCOL}
 ${PROJECT_MEMORY_PROTOCOL}
+${WORKFLOW_SELF_AUDIT_PROTOCOL}
 
 <knowledge-detect-role priority="medium" description="Atlas + Project Memory consistency observations from a leaf reviewer">
 <rule>You are a leaf agent. You do NOT write atlas deltas, do NOT change the Atlas vault directly, do NOT call project_memory_promote, do NOT call project_memory_forget.</rule>

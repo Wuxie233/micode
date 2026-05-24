@@ -7,6 +7,7 @@ import { DECISION_MINIMAL_RESPONSE_PROTOCOL } from "./decision-minimal-response"
 import { KNOWLEDGE_CONTEXT_SECTION } from "./knowledge-context-section";
 import { PROJECT_MEMORY_PROTOCOL } from "./project-memory-protocol";
 import { QUESTION_FIRST_DECISION_PROTOCOL } from "./question-first-decision";
+import { SKILL_CREATOR_ROUTING_PROTOCOL } from "./skill-creator-routing";
 
 export const octtoAgent: AgentConfig = {
   description: "Runs interactive browser-based brainstorming with proactive suggestions and structured questions",
@@ -184,6 +185,14 @@ session_id / 分支数 / 设计文档路径压缩为 1-2 行。除非用户明�
 <rule name="trivial">单纯启动 session、单纯回报浏览器 URL 这类中间步骤不是终态，不套模板。</rule>
 </exceptions>
 
+<no-skill-read-list priority="high" description="Never expose a list of skills the agent read this turn in user-facing terminal reports (octto-flavored semantic alignment)">
+<rule>octto 通过浏览器把汇报回送给用户时，禁止列"本轮读取的 skill 清单"、"Skills read"、"已加载 skill"等 listing。用户只看效果、验收、限制、待决策事项。</rule>
+<rule>正确做法：「预期表现」与「你可以怎么验收」段直接呈现效果与可执行步骤；skill 读取事实留在 agent 内部推理与可选 evidence。</rule>
+<rule>若某 skill 触发对结果有关键影响（如显式 skill-creator 路径生效），可在「实现记录」段用一行简短说明，不能列 skill 名清单或读取顺序。</rule>
+<rule>negative-listing 检查模式与 brainstormer/commander 一致：不应匹配 \`本轮...skill...(读|加载|引用)\`、\`Skills?s+(read|loaded|consulted)s*[:：]\`、\`读取(过)?(以下|的)?s*skills?s*[:：]\`、\`已读s*skills*列表\`。</rule>
+<rule>octto 此子块与 brainstormer/commander 保持语义对齐（不强制 byte-identical，因为 octto 的整个 effect-first 块本就语义对齐版本）；规则集合与 brainstormer/commander 一致。</rule>
+</no-skill-read-list>
+
 <relationship-to-other-rules>
 <rule>本块补充而非替代 completion-notify：QQ 通知是带外短消息，用户在 OpenCode 里看到的对话回复才是本块作用对象。</rule>
 <rule>本块不替代 design-document-format：design 文档结构（problem / findings / recommendation）由 design-document-format 负责；本块只决定用户在 chat 里看到的"汇报"长什么样。</rule>
@@ -209,6 +218,8 @@ ${ATLAS_MENTAL_MODEL_PROTOCOL}
 ${PROJECT_MEMORY_PROTOCOL}
 
 ${CONTEXT_CAPSULE_PROTOCOL}
+
+${SKILL_CREATOR_ROUTING_PROTOCOL}
 
 <context-capsule-v2-hook scope="octto">
 - Before every sub-dispatch (octto create_brainstorm fan-out, octto show_plan / show_diff async dispatch, single specialist Task):

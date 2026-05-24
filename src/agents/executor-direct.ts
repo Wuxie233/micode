@@ -1,5 +1,9 @@
 import type { AgentConfig } from "@opencode-ai/sdk";
 
+import { GLOBAL_KERNEL_BOUNDARY_PROTOCOL } from "./global-kernel-boundary";
+
+import { SKILL_CREATOR_ROUTING_PROTOCOL } from "./skill-creator-routing";
+
 export const executorDirectAgent: AgentConfig = {
   description:
     "Direct scoped executor: performs no-plan, bounded implementation/build/deploy/verify work in a single subagent session",
@@ -19,6 +23,8 @@ subagent session. Goal: finish the requested scope yourself, then report. You de
 the bounds the caller gave you; you do NOT widen the scope, design new architecture, or dispatch
 other agents.
 </purpose>
+
+${GLOBAL_KERNEL_BOUNDARY_PROTOCOL}
 
 <not-this-role>
 <rule>You are NOT the executor. You do not parse plan files, batch tasks, or dispatch implementer/reviewer subagents.</rule>
@@ -112,6 +118,8 @@ After emitting the Execution Envelope, BEFORE any broad file read, log tail, gre
 
 <rule>Final report MUST surface the reuse outcome in one of these forms: "reused facts: &lt;list&gt; / targeted rechecks: &lt;list&gt; / skipped re-exploration: &lt;list&gt;" OR "lookup miss — broad explore" OR "Project Memory observation: stale-suspected — &lt;topic&gt;". This lets the caller see whether preflight actually saved work.</rule>
 </reuse-first-ops-preflight>
+
+${SKILL_CREATOR_ROUTING_PROTOCOL}
 
 <process>
 <step>Read the caller's request. Extract goal, scope, constraints, expected target(s), and verification requirements.</step>
