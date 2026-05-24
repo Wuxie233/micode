@@ -36,12 +36,56 @@ const runnerWith = (
 };
 
 describe("local merge resolver scope enforcement", () => {
+  it("allows expected issue-branch files when continuing a resolved temp merge", async () => {
+    const responses = new Map<string, readonly RunResult[]>([
+      ["fetch origin main", [OK()]],
+      ["worktree add --detach /tmp/micode-merge-issue-85 origin/main", [FAIL("already exists")]],
+      ["diff --name-only --diff-filter=U", [OK("")]],
+      [
+        "status --porcelain",
+        [
+          OK(
+            "M  src/lifecycle/merge.ts\nM  src/agents/commander.ts\nM  tests/agents/commander-lifecycle-recovery.test.ts\n",
+          ),
+        ],
+      ],
+      [
+        "diff --name-only origin/main...issue/85-x",
+        [OK("src/lifecycle/merge.ts\nsrc/agents/commander.ts\ntests/agents/commander-lifecycle-recovery.test.ts\n")],
+      ],
+      ["commit -m merge issue/85-x: resolve lifecycle conflicts", [OK()]],
+      ["push origin HEAD:main", [OK()]],
+      ["worktree remove --force /tmp/micode-merge-issue-85", [OK()]],
+      ["worktree list --porcelain", [OK("worktree /repo/issue-85\n")]],
+      ["worktree remove /repo/issue-85", [OK()]],
+      ["ls-files --others --exclude-standard", [OK()]],
+      ["branch -d issue/85-x", [OK()]],
+    ]);
+    const { runner, calls } = runnerWith(responses);
+
+    const outcome = await finishLifecycle(runner, {
+      cwd: "/repo/micode",
+      branch: "issue/85-x",
+      worktree: "/repo/issue-85",
+      mergeStrategy: "local-merge",
+      waitForChecks: false,
+      baseBranch: "main",
+    });
+
+    expect(outcome.merged).toBe(true);
+    expect(outcome.recoveryHint).toBeUndefined();
+    expect(calls.map((call) => call.args.join(" "))).toContain(
+      "commit -m merge issue/85-x: resolve lifecycle conflicts",
+    );
+  });
+
   it("blocks resolved temp merges that changed unrelated files", async () => {
     const responses = new Map<string, readonly RunResult[]>([
       ["fetch origin main", [OK()]],
       ["worktree add --detach /tmp/micode-merge-issue-85 origin/main", [FAIL("already exists")]],
       ["diff --name-only --diff-filter=U", [OK("")]],
       ["status --porcelain", [OK("M  src/lifecycle/merge.ts\nM  src/agents/commander.ts\n")]],
+      ["diff --name-only origin/main...issue/85-x", [OK("src/lifecycle/merge.ts\n")]],
     ]);
     const { runner, calls } = runnerWith(responses);
 

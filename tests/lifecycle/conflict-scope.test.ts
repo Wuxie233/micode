@@ -41,4 +41,15 @@ describe("conflict resolver scope guard", () => {
       }),
     ).toMatchObject({ status: "blocked", reason: "too_many_extra_files" });
   });
+
+  it("does not count expected issue-branch merge files as resolver scope expansion", () => {
+    const result = evaluateConflictResolverScope({
+      conflictFiles: ["src/lifecycle/merge.ts"],
+      expectedMergeFiles: ["src/agents/commander.ts", "src/agents/executor.ts"],
+      modifiedFiles: ["src/lifecycle/merge.ts", "src/agents/commander.ts", "src/agents/executor.ts"],
+      maxExtraFiles: 0,
+    });
+
+    expect(result).toEqual({ status: "allowed", extraFiles: [], reasons: [] });
+  });
 });

@@ -12,6 +12,7 @@ export type ConflictResolverScopeResult =
 
 export interface ConflictResolverScopeInput {
   readonly conflictFiles: readonly string[];
+  readonly expectedMergeFiles?: readonly string[];
   readonly modifiedFiles: readonly string[];
   readonly maxExtraFiles?: number;
 }
@@ -46,9 +47,12 @@ const reasonFor = (file: string, conflictFiles: readonly string[]): string => {
 
 export function evaluateConflictResolverScope(input: ConflictResolverScopeInput): ConflictResolverScopeResult {
   const conflictFiles = unique(input.conflictFiles);
+  const expectedMergeFiles = unique(input.expectedMergeFiles ?? []);
   const modifiedFiles = unique(input.modifiedFiles);
   const maxExtraFiles = input.maxExtraFiles ?? DEFAULT_MAX_EXTRA_FILES;
-  const extraFiles = modifiedFiles.filter((file) => !conflictFiles.includes(file));
+  const extraFiles = modifiedFiles.filter(
+    (file) => !conflictFiles.includes(file) && !expectedMergeFiles.includes(file),
+  );
   const blockedFiles = extraFiles.filter((file) => !isDirectlyRelatedResolverPath(file, conflictFiles));
   const reasons = extraFiles
     .filter((file) => !blockedFiles.includes(file))

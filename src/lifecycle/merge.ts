@@ -399,6 +399,18 @@ const readUnmergedFiles = async (runner: LifecycleRunner, worktree: string): Pro
   return readMergeConflicts(runner, worktree);
 };
 
+const readExpectedIssueMergeFiles = async (
+  runner: LifecycleRunner,
+  input: FinishLifecycleInput,
+  worktree: string,
+): Promise<readonly string[] | null> => {
+  const diff = await runner.git([GIT_DIFF, GIT_NAME_ONLY, `origin/${getBaseBranch(input)}...${input.branch}`], {
+    cwd: worktree,
+  });
+  if (!completed(diff)) return null;
+  return parsePathLines(diff.stdout);
+};
+
 const isLikelyResolverExpansion = (path: string): boolean =>
   /(^|\/)tests?\/|\.test\.|(^|\/)(types|schemas|contracts)\.|(^|\/)types\/|(^|\/)(index|runner|tool)\./.test(path);
 
@@ -532,7 +544,12 @@ const continueExistingTempMergeWorktree = async (
   }
 
   const conflictFiles = inferConflictScopeFiles(prepared.modifiedFiles);
-  const scope = evaluateConflictResolverScope({ conflictFiles, modifiedFiles: prepared.modifiedFiles });
+  const expectedMergeFiles = await readExpectedIssueMergeFiles(runner, input, prepared.path);
+  const scope = evaluateConflictResolverScope({
+    conflictFiles,
+    expectedMergeFiles: expectedMergeFiles ?? [],
+    modifiedFiles: prepared.modifiedFiles,
+  });
   if (scope.status === "blocked") {
     return createScopeBlockedOutcome(input, issueNumber, prepared.path, prepared.modifiedFiles, scope);
   }
